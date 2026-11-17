@@ -115,7 +115,7 @@ class OpenAndLoadTests(StateTestCase):
 
 
 class BackgroundsTests(StateTestCase):
-    """Backgrounds off, on, or both from ONE load of the page."""
+    """Backgrounds off, on, or both from one load of the page."""
 
     def run_backgrounds(
         self, backgrounds: str

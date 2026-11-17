@@ -11,7 +11,7 @@ own profile, with the rendering's own options and the engine's extension. Then, 
    manifest's key, or without one from the folder's path (`pass_extension.read_unpacked`).
    Firefox: the profile's `extensions.json`
    lists the add-on as active in the profile's own location. Firefox registers a sideloaded
-   add-on at startup, so one that is not active after the first launch is given ONE relaunch on
+   add-on at startup, so one that is not active after the first launch is given one relaunch on
    the same profile. Not loaded by then, the context is closed and `ExtensionFault` names the
    engine and the extension: the rendering's instrument fault, never a clean measurement.
 2. **Set the state's stored values**, through `BrowserContext.set_storage_state`. A persistent
@@ -43,7 +43,7 @@ Playwright 1.63's driver), so no `user.js` is written here: it would be overwrit
 
 Entry point assumptions: Playwright is importable (the repository's `browser` extra); the
 launch options it is handed are the engine's own and its guard's
-(`pass_engine.launch_options`).
+(`pass_launch.launch_options`).
 """
 
 from __future__ import annotations

@@ -4,7 +4,7 @@
 is only as good as Playwright's synchronous dispatcher, which delivers that timeout: a
 dispatcher wedged by a handler never does. Playwright's synchronous API may be called only
 from the thread that started it, so a stalled call cannot be interrupted from another thread
-either. What a second thread CAN do is watch the clock. Each call runs inside
+either. What a second thread can do is watch the clock. Each call runs inside
 `Watchdog.bound`; if it overruns, the watch thread calls `on_expire(what)`. The default,
 `abandon`, names the call on stderr and ends the process with exit 2: the tool's "could
 not measure honestly". Ending the process closes Playwright's driver pipe, and the driver

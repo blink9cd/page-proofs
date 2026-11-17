@@ -1,13 +1,14 @@
-"""The targets file, and the matrix of renderings it expands to.
+"""The targets file, and the rendering a run's matrix is made of (`pass_matrix` expands it).
 
 A targets file is TOML: the server paths to measure, the viewports to measure them at, an
 optional base url for a server something else is running, and optional states: a page reached
 by more than its load, through values stored before it and actions run after it. Everything
 site-specific lives in that file, so the tool itself carries no knowledge of any one site.
 
-A viewport marked `rotates` is a phone: it runs PORTRAIT (the taller shape) and LANDSCAPE (width
+A viewport marked `rotates` is a phone: it runs portrait (the taller shape) and landscape (width
 and height swapped), whichever way round the file writes it. A viewport without it runs once, as
-written; a desktop window does not turn on its side.
+written; a desktop window does not turn on its side. One marked `zoom_base` instead is the
+window a run's zoom levels above 100 render from, divided and at a higher density (`pass_zoom`).
 
 A state's keys are `name`, `page`, `storage` and `actions`, each action one of `click`,
 `wait_for` and `wait_ms`. A name's alphabet (`[a-z0-9][a-z0-9-]*`) and the `wait_ms` ceiling
@@ -16,7 +17,8 @@ A state's keys are `name`, `page`, `storage` and `actions`, each action one of `
 An optional `not_found` names the file `--serve` answers a page with no file with, status 404,
 the way GitHub Pages answers with a site's own 404 page; such a page is then one to measure
 (`missing_pages`) rather than one the server does not hold. An optional `redirects` names each
-page that is a meta refresh, measured at the page it points at (`pass_redirects`).
+page that is a meta refresh, measured at the page it points at (`pass_redirects`). An optional
+`reduced_motion` names each page measured asking for less motion (`pass_reduced_motion`).
 
 Entry point assumptions: `load_targets` reads a file the caller names; nothing here touches a
 browser or the network.
@@ -26,10 +28,13 @@ from __future__ import annotations
 
 import re
 import tomllib
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
+
+from pass_forced_colors import NO_FORCED_COLORS, forced_colors_suffix
+from pass_zoom import PLAIN_ZOOM, zoom_suffix
 
 #: The engines a run can drive, in the order a full run drives them. The first one named on a
 #: run is the reference the others are compared against.
@@ -62,13 +67,21 @@ MAX_WAIT_MS = 10_000
 #: The keys a targets document, each of its viewports and each of its states may hold. Anything
 #: else is refused, so a misspelled key fails loudly instead of silently falling back to a default.
 _DOCUMENT_KEYS = frozenset(
-    {"pages", "viewport", "base_url", "state", "not_found", "redirects"}
+    {
+        "pages",
+        "viewport",
+        "base_url",
+        "state",
+        "not_found",
+        "redirects",
+        "reduced_motion",
+    }
 )
-_VIEWPORT_KEYS = frozenset({"width", "height", "rotates"})
+_VIEWPORT_KEYS = frozenset({"width", "height", "rotates", "zoom_base"})
 _STATE_KEYS = frozenset({"name", "page", "storage", "actions"})
 
 #: A state's name: lowercase letters, digits and hyphens, opening with a letter or a digit.
-#: Matched WHOLE, never with a `$` anchor, which would let a trailing newline through.
+#: Matched whole, never with a `$` anchor, which would let a trailing newline through.
 _STATE_NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
 
 
@@ -78,11 +91,15 @@ class TargetsError(ValueError):
 
 @dataclass(frozen=True)
 class Viewport:
-    """One viewport size; `rotates` marks a phone, measured in both orientations."""
+    """One viewport size; `rotates` marks a phone, measured in both orientations.
+
+    `zoom_base` marks the fixed window a zoom level above the plain one renders from.
+    """
 
     width: int
     height: int
     rotates: bool
+    zoom_base: bool = False
 
 
 @dataclass(frozen=True)
@@ -118,6 +135,8 @@ class Targets:
     states: tuple[State, ...] = ()
     not_found: str | None = None
     redirects: tuple[str, ...] = ()
+    #: The pages measured asking for less motion (`pass_reduced_motion`), each one `pages` lists.
+    reduced_motion: tuple[str, ...] = ()
 
 
 def page_label(page: str, state: str | None) -> str:
@@ -130,6 +149,10 @@ class Rendering:
     """One page, rendered once: one engine, one viewport size, one mode, scripts on or off.
 
     `state` names the state the page was reached in, or is None for the page as it loads.
+    `zoom` is its zoom level in percent: above the plain one, `width` and `height` are the
+    zoomed size, the base viewport already divided, and its pixel density is the factor.
+    `forced_colors` is `active` when the engine emulates a forced palette for it, else `none`.
+    `reduced_motion` says it is measured asking for less motion (`pass_reduced_motion`).
     """
 
     engine: str
@@ -139,6 +162,9 @@ class Rendering:
     mode: str
     scripts: str
     state: str | None = None
+    zoom: int = PLAIN_ZOOM
+    forced_colors: str = NO_FORCED_COLORS
+    reduced_motion: bool = False
 
     @property
     def orientation(self) -> str:
@@ -146,7 +172,7 @@ class Rendering:
         return "landscape" if self.width > self.height else "portrait"
 
     @property
-    def key(self) -> tuple[str, str | None, int, int, str, str]:
+    def key(self) -> tuple[str, str | None, int, int, str, str, int, str]:
         """Everything but the engine: renderings sharing a key are compared across engines."""
         return (
             self.page,
@@ -155,6 +181,8 @@ class Rendering:
             self.height,
             self.mode,
             self.scripts,
+            self.zoom,
+            self.forced_colors,
         )
 
     @property
@@ -166,21 +194,10 @@ class Rendering:
     def label(self) -> str:
         """A one-line name for reports and progress."""
         return (
-            f"{self.engine} {self.page_label} {self.width}x{self.height} "
-            f"{self.mode} scripts-{self.scripts}"
+            f"{self.engine} {self.page_label} {self.width}x{self.height}"
+            f"{zoom_suffix(self.zoom)} {self.mode}"
+            f"{forced_colors_suffix(self.forced_colors)} scripts-{self.scripts}"
         )
-
-
-#: How many renderings a report line names before it counts the rest.
-NAMED_RENDERINGS = 5
-
-
-def name_renderings(labels: Sequence[str]) -> str:
-    """How many renderings `labels` holds, then a handful by name: `2 renderings: a; b`."""
-    count = len(labels)
-    named = "; ".join(labels[:NAMED_RENDERINGS])
-    rest = f"; and {count - NAMED_RENDERINGS} more" if count > NAMED_RENDERINGS else ""
-    return f"{count} rendering{'s' if count != 1 else ''}: {named}{rest}"
 
 
 def load_targets(path: Path) -> Targets:
@@ -202,8 +219,10 @@ def load_targets(path: Path) -> Targets:
 # fuzz-target
 def parse_targets(document: Mapping[str, object]) -> Targets:
     """Validate a parsed targets document; every refusal is a `TargetsError` naming the key."""
-    # Deferred: pass_redirects builds on this module's names, so it cannot be imported above.
+    # Deferred: pass_redirects and pass_reduced_motion build on this module's names, so they
+    # cannot be imported above.
     from pass_redirects import parse_redirects  # noqa: PLC0415 - see the comment above
+    from pass_reduced_motion import parse_reduced_motion  # noqa: PLC0415 - see above
 
     _refuse_unknown_keys(document, _DOCUMENT_KEYS, "the targets file")
     pages = _parse_pages(document.get("pages"))
@@ -216,6 +235,9 @@ def parse_targets(document: Mapping[str, object]) -> Targets:
         not_found=not_found,
         redirects=parse_redirects(
             document.get("redirects"), pages=pages, not_found=not_found
+        ),
+        reduced_motion=parse_reduced_motion(
+            document.get("reduced_motion"), pages=pages
         ),
     )
 
@@ -250,7 +272,7 @@ def served_pages(targets: Targets) -> tuple[str, ...]:
 def missing_pages(targets: Targets, has_file: Callable[[str], bool]) -> frozenset[str]:
     """The served pages `has_file` finds no file for, when the targets file has a `not_found`.
 
-    Each is then EXPECTED to answer 404 with that file. Without a `not_found` there are none,
+    Each is then expected to answer 404 with that file. Without a `not_found` there are none,
     and `has_file` is not asked: a page with no file is refused when it is confirmed.
     """
     if targets.not_found is None:
@@ -305,7 +327,7 @@ def _parse_viewports(value: object) -> tuple[Viewport, ...]:
 
 
 def _parse_viewport(number: int, table: object) -> Viewport:
-    """One `[[viewport]]` table: whole-pixel width and height, and an optional `rotates`."""
+    """One `[[viewport]]` table: whole-pixel width and height, and its two optional marks."""
     where = f"viewport {number}"
     if not isinstance(table, dict):
         raise TargetsError(f"{where} is not a table")
@@ -319,7 +341,14 @@ def _parse_viewport(number: int, table: object) -> Viewport:
         raise TargetsError(
             f"{where} is square, so it has no second orientation to rotate to"
         )
-    return Viewport(width, height, rotates)
+    zoom_base = table.get("zoom_base", False)
+    if not isinstance(zoom_base, bool):
+        raise TargetsError(f"{where} zoom_base must be true or false")
+    if zoom_base and rotates:
+        raise TargetsError(
+            f"{where} rotates, so it cannot be a zoom_base: only a fixed window is zoomed"
+        )
+    return Viewport(width, height, rotates, zoom_base)
 
 
 def _pixels(value: object, where: str) -> int:
@@ -339,7 +368,7 @@ def _parse_base_url(value: object) -> str | None:
 
 
 def _parse_not_found(value: object) -> str | None:
-    """An optional server path, such as `/404.html`, with exactly ONE leading slash.
+    """An optional server path, such as `/404.html`, with exactly one leading slash.
 
     That is the shape the key is specified with: a path from the served tree's root, which only
     the server ever reads. A second slash would name the same file, since the server strips every
@@ -447,52 +476,3 @@ def _wait_ms(value: object, where: str) -> int:
             f"from {MIN_WAIT_MS} to {MAX_WAIT_MS}"
         )
     return value
-
-
-def viewport_sizes(
-    viewports: Iterable[Viewport], orientations: Sequence[str]
-) -> list[tuple[int, int]]:
-    """Every (width, height) to render, in file order; each size once however it was reached.
-
-    `orientations` filters rotating viewports only: a fixed viewport always runs as written.
-    """
-    sizes: dict[tuple[int, int], None] = {}
-    for viewport in viewports:
-        if not viewport.rotates:
-            sizes[(viewport.width, viewport.height)] = None
-            continue
-        short, long = sorted((viewport.width, viewport.height))
-        shapes = {"portrait": (short, long), "landscape": (long, short)}
-        for orientation in orientations:
-            sizes[shapes[orientation]] = None
-    return list(sizes)
-
-
-def expand_matrix(
-    targets: Targets,
-    *,
-    engines: Sequence[str],
-    orientations: Sequence[str],
-    modes: Sequence[str],
-    scripts: Sequence[str],
-) -> list[Rendering]:
-    """Every rendering, engine outermost, so one browser launch serves a contiguous run.
-
-    Within an engine the pages come first, then the states, each at every size and mode. A
-    state renders with `STATE_SCRIPTS` only, so a run whose `scripts` leaves that out renders
-    none of them.
-    """
-    sizes = viewport_sizes(targets.viewports, orientations)
-    state_scripts = [STATE_SCRIPTS] if STATE_SCRIPTS in scripts else []
-    readings: list[tuple[str, str | None, Sequence[str]]] = [
-        *((page, None, scripts) for page in targets.pages),
-        *((state.page, state.name, state_scripts) for state in targets.states),
-    ]
-    return [
-        Rendering(engine, page, width, height, mode, script, state)
-        for engine in engines
-        for page, state, scripting in readings
-        for width, height in sizes
-        for mode in modes
-        for script in scripting
-    ]

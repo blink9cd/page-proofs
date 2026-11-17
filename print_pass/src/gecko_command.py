@@ -21,9 +21,13 @@ backstop, not the fence: it acts at the connection, after the lookup, which is w
 also keep every lookup on loopback. It covers TCP alone, so only the prefs keep UDP off the
 network, and which addresses Firefox counts as local was not measured.
 
+The redirect and the variables it drops are the shared `gecko_home`'s, one copy for every Gecko
+launch; this module adds the tripwire on top.
+
 Entry point assumptions: the standard library and this folder's `gecko_prefs`, `gecko_scratch`
-and `print_record`. geckodriver locates the installed Firefox itself, so no path to Firefox is
-written here, and geckodriver's own is whatever `PATH` finds.
+(which also hands on the shared `gecko_home`'s environment), and `print_record`. geckodriver
+locates the installed Firefox itself, so no path to Firefox is written here, and geckodriver's
+own is whatever `PATH` finds.
 """
 
 from __future__ import annotations
@@ -34,7 +38,7 @@ from collections.abc import Callable, Mapping
 from typing import Final
 
 from gecko_prefs import LOOPBACK
-from gecko_scratch import Scratch
+from gecko_scratch import Scratch, gecko_home_env
 from print_record import EngineError
 
 #: The WebDriver server's name on `PATH`.
@@ -46,12 +50,6 @@ _MEASURED_PLATFORM: Final = "darwin"
 
 #: Firefox's non-local guard: set to 1, a direct TCP connection it counts as non-local ends it.
 _NON_LOCAL_GUARD: Final = "MOZ_DISABLE_NONLOCAL_CONNECTIONS"
-
-#: What the caller's environment may not hand Firefox: its own switches and NSPR's logging,
-#: by prefix (a log file of Firefox's, a crash report's destination, its content sandbox or
-#: process separation off), and the file TLS session keys would be written to.
-_DROPPED_PREFIXES: Final = ("MOZ_", "NSPR_LOG_")
-_DROPPED_KEYS: Final = frozenset({"SSLKEYLOGFILE"})
 
 
 def require_measured_platform(platform: str = sys.platform) -> None:
@@ -80,25 +78,14 @@ def find_geckodriver(which: Callable[[str], str | None] = shutil.which) -> str |
 def driver_env(base: Mapping[str, str], scratch: Scratch) -> dict[str, str]:
     """`base`, copied, with Firefox's folders moved into `scratch` and its non-local guard set.
 
-    These go on geckodriver's environment, which the Firefox it starts inherits: geckodriver
-    drops the session's own `moz:firefoxOptions.env`. Each is set after `base`, so nothing in
-    the caller's environment can undo a redirect or lift the guard; and every Firefox switch,
-    NSPR log setting and `SSLKEYLOGFILE` in `base` is dropped first, so none changes what
-    Firefox does or where it writes.
+    The redirect is the shared `gecko_home_env`'s, the one copy every Gecko launch uses: it
+    drops every Firefox switch, NSPR log setting and `SSLKEYLOGFILE` in `base`, then sets each
+    redirect after what is kept, so nothing in the caller's environment can undo one. The
+    guard is set after that, so `base` cannot lift it either. These go on geckodriver's
+    environment, which the Firefox it starts inherits: geckodriver drops the session's own
+    `moz:firefoxOptions.env`.
     """
-    kept = {
-        key: value
-        for key, value in base.items()
-        if key not in _DROPPED_KEYS and not key.startswith(_DROPPED_PREFIXES)
-    }
-    return {
-        **kept,
-        "CFFIXED_USER_HOME": str(scratch.home),
-        "MOZ_APP_DATA": str(scratch.app_data),
-        "MOZ_LOCAL_APP_DATA": str(scratch.local_app_data),
-        "TMPDIR": str(scratch.root),
-        _NON_LOCAL_GUARD: "1",
-    }
+    return {**gecko_home_env(base, scratch.gecko_home), _NON_LOCAL_GUARD: "1"}
 
 
 def driver_command(executable: str, scratch: Scratch) -> list[str]:

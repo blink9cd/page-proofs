@@ -32,12 +32,12 @@ import gecko_process  # noqa: E402 - the tool's private src/, via the insert abo
 from gecko_process import ProcessRow  # noqa: E402 - as above
 
 settings.register_profile(
-    "fuzz_gate_deterministic",
+    "deterministic",
     derandomize=True,
     deadline=None,
     suppress_health_check=[HealthCheck.too_slow],
 )
-settings.load_profile("fuzz_gate_deterministic")
+settings.load_profile("deterministic")
 
 #: The largest number a listing's column holds that the reader takes: nine digits.
 _LARGEST = 999_999_999

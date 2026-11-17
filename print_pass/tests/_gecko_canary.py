@@ -1,4 +1,4 @@
-"""The fence's canaries: run INSIDE a Seatbelt profile, they write each probe's outcome as JSON.
+"""The fence's canaries: run inside a Seatbelt profile, they write each probe's outcome as JSON.
 
 `_gecko_proof_fixtures.prove_fence` runs this file under `sandbox-exec -f <profile>`, as a
 script with `-I`, so it imports the standard library alone. It probes in the fixed order of

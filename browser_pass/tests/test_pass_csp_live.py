@@ -1,7 +1,7 @@
-"""Grouped suite: the LIVE boundary for the CSP detector, in the pinned Chromium, Firefox and WebKit.
+"""Grouped suite: the live boundary for the CSP detector, in the pinned Chromium, Firefox and WebKit.
 
 `samples/site/csp.html` declares a policy and carries one style attribute that policy refuses.
-With scripts on, every engine reports that refusal through the collector as ONE `csp_violation`
+With scripts on, every engine reports that refusal through the collector as one `csp_violation`
 finding (in Chromium the late-script load reports it again, and the two loads' findings merge
 into that one), and also logs it as a console error, so the refusal is reported twice. With
 scripts off the collector's init script never runs: the detector is not measured, never zero, and

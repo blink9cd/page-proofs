@@ -30,7 +30,7 @@ FCP_OFFSET_MS = 60.0
 FONT_BYTES_BEFORE_FCP = 32_953 + 34_961
 
 #: The pages every run serves, as files under `src/`: the default home page, plus the pages
-#: that tests naming `--pages` measure.
+#: tests name with `--pages` or a targets file.
 PAGE_FILES: Mapping[str, str] = {
     "index.html": "<!doctype html><title>home</title>\n",
     "archive/index.html": "<!doctype html><title>archive</title>\n",

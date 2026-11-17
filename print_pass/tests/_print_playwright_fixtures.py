@@ -1,7 +1,7 @@
 """The fake Playwright: the synchronous API the engine drives, scripted and logged.
 
 `FakePlaywright` and the browser type, browsers, contexts, pages, routes and WebSocket routes
-it hands out stand in for Playwright's own. Every one writes each call to ONE shared log, so a
+it hands out stand in for Playwright's own. Every one writes each call to one shared log, so a
 suite can check the order calls happened in across objects, and each does what a `FakeScript`
 tells it: the probe results in turn, the requests a page makes and the events it fires, and
 which calls fail.
@@ -140,6 +140,7 @@ class FakeScript:
     pdf_error: str | None = None
     context_close_error: str | None = None
     browser_close_error: str | None = None
+    browser_gone: bool = False  # `is_connected` answers false: the browser has died
     probes_taken: int = field(default=0, init=False)
 
     def next_probe(self) -> dict[str, object]:
@@ -241,7 +242,7 @@ class FakePage:
             call("page.goto", url, wait_until=wait_until, timeout=timeout)
         )
         for request_url in self._script.requests:
-            # Chrome fails a request its route aborted, so a blocked request is ALSO a
+            # Chrome fails a request its route aborted, so a blocked request is also a
             # failed one: the engine must not count it twice.
             if self._context.intercept(request_url):
                 self.fire("requestfailed", FakeRequest(request_url, BLOCKED_FAILURE))
@@ -338,7 +339,7 @@ class FakeContext:
     def call_bindings(self, page: FakePage, payload: object) -> None:
         """Call every binding with `payload` from `page`, as the page's own script would.
 
-        Playwright hands a binding callback's exception back to the PAGE, as the binding
+        Playwright hands a binding callback's exception back to the page, as the binding
         call's rejection, never to the Python call in flight; so it is kept here, not raised.
         """
         for callback in self.bindings.values():
@@ -426,6 +427,11 @@ class FakeBrowser:
         """Log the close, naming this browser by its version; raise when the script says."""
         self._calls.append(call("browser.close", self.version))
         _fail_if_scripted(self._script.browser_close_error)
+
+    def is_connected(self) -> bool:
+        """Log the look; a browser the script says has gone is not connected."""
+        self._calls.append(call("browser.is_connected", self.version))
+        return not self._script.browser_gone
 
 
 class FakeBrowserType:

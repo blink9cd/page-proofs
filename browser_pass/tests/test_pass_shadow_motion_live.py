@@ -1,11 +1,11 @@
-"""Grouped suite: endless motion INSIDE shadow trees, LIVE in the pinned engines, in both settles.
+"""Grouped suite: endless motion inside shadow trees, live in the pinned engines, in both settles.
 
 An engine's `document.getAnimations()` leaves out an animation whose target lives inside a shadow
 root: only that root's own `getAnimations()` lists it, and a root nested in another is listed by
-the inner root alone. So both settles read every OPEN root the page can reach, found recursively,
+the inner root alone. So both settles read every open root the page can reach, found recursively,
 beside the document (the page-load settle in Chromium, Firefox and WebKit, and the late-script
 load in Chromium), and a root's motion goes through exactly the verdicts the document's does. A
-CLOSED root is out of the page's reach (its host's `shadowRoot` reads null), so its motion is
+closed root is out of the page's reach (its host's `shadowRoot` reads null), so its motion is
 neither stilled nor counted: the documented limit, pinned here. Each page carries one endless
 loop, served alone on loopback; one browser per engine serves the module, each test in a fresh
 context. `_live_fixtures.py` holds the setup.
@@ -92,10 +92,10 @@ def _page(*elements: str) -> str:
     )
 
 
-#: The box wags forever inside an OPEN root.
+#: The box wags forever inside an open root.
 _OPEN_WAG = _page(_element("x-outer", "open", _looping(_WAG)))
 
-#: The box wags forever inside an open root nested in an open root: only the INNER root lists it.
+#: The box wags forever inside an open root nested in an open root: only the inner root lists it.
 _NESTED_WAG = _page(
     _element("x-inner", "open", _looping(_WAG)),
     _element("x-outer", "open", ":host { display: block; }", "<x-inner></x-inner>"),
@@ -104,7 +104,7 @@ _NESTED_WAG = _page(
 #: The box grows and shrinks forever inside an open root, moving the layout beneath it.
 _OPEN_GROW = _page(_element("x-outer", "open", _looping(_GROW)))
 
-#: The box wags forever inside a CLOSED root, which the page cannot reach.
+#: The box wags forever inside a closed root, which the page cannot reach.
 _CLOSED_WAG = _page(_element("x-outer", "closed", _looping(_WAG)))
 
 
@@ -169,12 +169,12 @@ class PageLoadSettleTests(unittest.TestCase):
         self._assert_in_every_engine(_NESTED_WAG, _PAUSED_ONE)
 
     def test_a_layout_moving_loop_inside_an_open_root_now_settles(self) -> None:
-        # THE REGRESSION. It resizes its host every frame, so a settle that could not reach it
+        # The regression. It resizes its host every frame, so a settle that could not reach it
         # refused the page as never settling, in every engine, with nothing counted.
         self._assert_in_every_engine(_OPEN_GROW, _PAUSED_ONE)
 
     def test_a_loop_inside_a_closed_root_is_neither_stilled_nor_counted(self) -> None:
-        # THE DOCUMENTED LIMIT: its host's `shadowRoot` reads null to the page in every engine.
+        # The documented limit: its host's `shadowRoot` reads null to the page in every engine.
         # A transform loop, so the page still settles rather than waiting out the timeout: it
         # moves no box outside the root, and the layout signature cannot read one inside a
         # closed root, since no page script reaches it.
@@ -187,7 +187,7 @@ class LateLoadSettleTests(unittest.TestCase):
     def test_an_open_roots_endless_transform_is_stilled_and_the_page_measured(
         self,
     ) -> None:
-        # Stilled only if the rule was read: DevTools placed the box INSIDE the root as a node
+        # Stilled only if the rule was read: DevTools placed the box inside the root as a node
         # and named the `@keyframes` rule its root's own sheet applies. Unread, the animation
         # would be left running, and counted so.
         outcome = served_late_load(

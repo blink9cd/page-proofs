@@ -1,10 +1,11 @@
 """The driver's half of the in-page probe: its source, the values it shares, and how it is called.
 
-The in-page probe is one function the driver evaluates in the page, written in three files:
-`page_probe.js`, a function of the other two; `page_probe_motion.js`, the stilling both settles
-run; and `page_probe_trees.js`, the one walk over the page's elements, each open shadow root's
-included, that every read makes. Their source is composed here, the first applied to the other
-two, so an engine receives one function as before. Two loads call it (the page-load detectors'
+The in-page probe is one function the driver evaluates in the page, written in four files:
+`page_probe.js`, a function of the other three; `page_probe_motion.js`, the stilling both settles
+run; `page_probe_trees.js`, the one walk over the page's elements, each open shadow root's
+included, that every read makes; and `page_probe_taps.js`, the size the small-target detector
+measures a target at. Their source is composed here, the first applied to the other three, so an
+engine receives one function as before. Two loads call it (the page-load detectors'
 (`pass_engine`) and the late-script load's (`pass_late_load`), whose stilling also calls it over a
 DevTools session, `pass_inert`), so its source, the configuration handed over on every call and
 the pace of every poll live here, once.
@@ -31,19 +32,20 @@ def _expression(name: str) -> str:
     """The function expression the probe file `name` holds, trimmed and without its semicolon.
 
     Each file is one expression statement, and the semicolon ending it may not sit inside the
-    parentheses that compose the three.
+    parentheses that compose them.
     """
     text = Path(__file__).with_name(name).read_text(encoding="utf-8")
     return text.strip().removesuffix(";")
 
 
 #: The in-page probe, handed to the engine as source text: `page_probe.js` applied to its motion
-#: half, `page_probe_motion.js`, and its tree walker, `page_probe_trees.js`. The result is the
-#: one function the engine calls with each operation; `page_probe_test_helpers.mjs` composes the
-#: same three files for the JS suites.
+#: half, `page_probe_motion.js`, its tree walker, `page_probe_trees.js`, and its tap size,
+#: `page_probe_taps.js`. The result is the one function the engine calls with each operation;
+#: `page_probe_test_helpers.mjs` composes the same files for the JS suites.
 PROBE_SOURCE = (
     f"({_expression('page_probe.js')})"
-    f"({_expression('page_probe_motion.js')}, {_expression('page_probe_trees.js')})"
+    f"({_expression('page_probe_motion.js')}, {_expression('page_probe_trees.js')},"
+    f" {_expression('page_probe_taps.js')})"
 )
 
 #: The attribute a planted element carries, naming the detector it was planted for.

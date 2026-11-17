@@ -1,6 +1,6 @@
 """Read the audits that explain a run's numbers out of one Lighthouse report.
 
-`lighthouse_report` reads the numbers a run is MEASURED by, and refuses a report missing any of
+`lighthouse_report` reads the numbers a run is measured by, and refuses a report missing any of
 them: a missing metric is a failed run. This module reads what explains those numbers
 (render-blocking requests, the request dependency chain, unused CSS, the LCP element, cache
 lifetimes, the document's own latency) and refuses nothing. Each field is read on its own
@@ -62,7 +62,7 @@ _TABLE = "table"
 
 
 class RenderBlocking(TypedDict):
-    """Lighthouse's saving from removing EVERY blocking request at once, and each request.
+    """Lighthouse's saving from removing every blocking request at once, and each request.
 
     A request maps to its simulated download time (`wastedMs`), None for one under 50 ms
     or unreadable.

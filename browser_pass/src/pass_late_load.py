@@ -5,18 +5,28 @@ scripts usually arrive before the first paint and nothing moves; on a slow one t
 page, then sees it jump. An ordinary load therefore reads zero on the very page that jumps, and
 throttling the network only makes the race likelier to go one way. This load decides it instead:
 
-1. **Hold** every script request the page makes, letting everything else through.
+1. **Hold** every script request the page makes, letting everything else through
+   (`pass_late_hold`).
 2. **Release** them once the page has painted, or at once when a held script is one the page
    cannot paint without (`blocking="render"`, or a classic script in `<head>`), since no paint
-   will come until it runs. The release time is marked inside the page.
+   will come until it runs. The release time is marked inside the page. A page whose released
+   script hands the browser on is held and released again in the page it lands on, which is
+   the page measured (`pass_hand_off`).
 3. **Wait** until the page is presentable (painted, then in its own fonts), which the page
    marks from its frames, not from its main thread: on a loaded machine the layout can be
    loaded and still before a frame has even shown it. A page refused whatever comes is not
    waited for.
-4. **Settle** on the layout signature, then **read** every layout shift a buffered observer,
+4. **Settle** on the layout signature, then **read the emulation back**: this load's context
+   is a second one, so its motion preference (`pass_reduced_motion`), a zoomed rendering's size
+   and density, and forced colors where a run renders them, are read from this page as they
+   were from the first (`pass_zoom.zoom_faults`, `pass_forced_colors.forced_colors_faults`),
+   and a disagreement is this load's fault. The
+   forced palette itself is probed later (`palette_faults`), once the record below and the
+   CSP findings are read and before the plant, since its element is in the page a moment.
+   Then **read** every layout shift a buffered observer,
    installed before any of the page's own code, recorded after the release, or after the
    page became presentable, when that came later. Unlike the page-load settle it stills only
-   motion PROVABLY layout-inert (`_settled`, `pass_inert`): seeking an animation that moves
+   motion provably layout-inert (`_settled`, `pass_inert`): seeking an animation that moves
    layout would itself record a layout shift, charged to the scripts. So a page whose motion
    not provably layout-inert never pauses for the quiet window is refused here as never
    settling.
@@ -26,7 +36,11 @@ throttling the network only makes the race likelier to go one way. This load dec
 It runs in a context of its own, after the page-load detectors have finished with theirs, so they
 are neither slowed nor perturbed. The verdicts are `pass_shift`'s. The caller may watch this
 context for CSP violations too (`pass_csp`): what it reports is read once the load is measured,
-before its plant, and the caller merges it with what the page load found.
+before its plant, and the caller merges it with what the page load found, through
+`with_late_shift`, which joins this load's outcome to the page load's result.
+
+`late_outcome` is the page load's way in: it opens that context, or says why the rendering
+gets no such load.
 
 Entry point assumptions: Playwright is importable (the repository's `browser` extra); the caller opens
 the context in the rendering's state, closes it after the load, and runs this only where
@@ -36,13 +50,29 @@ the context in the rendering's state, closes it after the load, and runs this on
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, replace
+from functools import partial
 
 import pass_csp
 import pass_inert
 import pass_probe
-from pass_checks import poll_until, wait_until_settled
+from pass_checks import (
+    CSP_VIOLATION,
+    ProbeError,
+    first_line,
+    merged_findings,
+    page_state_from,
+    poll_until,
+    wait_until_settled,
+)
+from pass_arrival import HandedOn, attempted_in
+from pass_extension_launch import ExtensionFault
+from pass_forced_colors import forced_colors_faults, palette_faults
+from pass_hand_off import hand_off_fault
+from pass_late_hold import ScriptHold, released_where_it_lands
 from pass_motion import NO_MOTION, Motion, motion_from, tally
+from pass_reduced_motion import motion_preference_faults
 from pass_probe import (
     MS_PER_SECOND,
     POLL_INTERVAL_SECONDS,
@@ -50,20 +80,23 @@ from pass_probe import (
     pause,
     probe,
 )
+from pass_report import RenderingResult
 from pass_shift import (
+    LATE_SHIFT,
     MEASURED,
     NOT_MEASURED,
-    HoldState,
     LateShift,
     awaits_presentable,
-    hold_state_from,
+    late_findings,
     names_plant,
+    not_measured,
     plant_verdict,
     record_faults,
     shift_record_from,
 )
 from pass_targets import Rendering
-from playwright.sync_api import BrowserContext, Page, Route
+from pass_zoom import zoom_faults
+from playwright.sync_api import BrowserContext, Page
 from playwright.sync_api import Error as PlaywrightError
 
 
@@ -80,40 +113,68 @@ class LateOutcome:
     motion: Motion = NO_MOTION
 
 
-class ScriptHold:
-    """Holds every script request until `release`; every other request goes straight through."""
+def with_late_shift(result: RenderingResult, outcome: LateOutcome) -> RenderingResult:
+    """`result` joined with its late-script load: record, findings, faults, verdict and motion.
 
-    def __init__(self) -> None:
-        """Start holding."""
-        self._holding = True
-        self._held: list[Route] = []
-
-    def route(self, route: Route) -> None:
-        """Playwright's route handler: hold a script while holding, pass anything else on."""
-        if self._holding and route.request.resource_type == "script":
-            self._held.append(route)
-        else:
-            route.continue_()
-
-    def release(self) -> list[str]:
-        """Let every held script through, in the order the page asked; return their urls."""
-        self._holding = False
-        urls = [route.request.url for route in self._held]
-        for route in self._held:
-            route.continue_()
-        self._held.clear()
-        return urls
+    Both loads watch for CSP violations, so what each found is combined, never overwritten.
+    What the page load alone holds, its picture among it, stays as it was.
+    """
+    late = {LATE_SHIFT: late_findings(outcome.late), CSP_VIOLATION: outcome.csp}
+    verdict = {LATE_SHIFT: outcome.verdict} if outcome.verdict else {}
+    return replace(
+        result,
+        faults=result.faults + outcome.faults,
+        findings=merged_findings(result.findings, late),
+        verdicts={**result.verdicts, **verdict},
+        late_shift=outcome.late,
+        late_motion=outcome.motion,
+    )
 
 
-def _faulted(fault: str, motion: Motion = NO_MOTION) -> LateOutcome:
-    """A late-script load that could not be measured honestly, and the motion it stilled."""
-    text = f"late_shift: {fault}"
-    return LateOutcome(LateShift(NOT_MEASURED, reason=text), (text,), motion=motion)
+def late_outcome(
+    open_late: Callable[[], BrowserContext],
+    rendering: Rendering,
+    base_url: str,
+    *,
+    timeout: float,
+    prove: bool,
+    forced_colors_run: bool,
+) -> LateOutcome:
+    """The late-script load in a context `open_late` opens, or why this rendering gets none.
+
+    The context is closed after the load, whatever happened. One whose extension did not load
+    (`pass_extension_launch.ExtensionFault`) is this load's fault.
+    """
+    skipped = not_measured(rendering)
+    if skipped is not None:
+        return LateOutcome(skipped, verdict=skipped.status if prove else None)
+    try:
+        context = open_late()
+    except ExtensionFault as error:
+        fault = f"{LATE_SHIFT}: {error}"
+        return LateOutcome(LateShift(NOT_MEASURED, reason=fault), (fault,))
+    try:
+        csp = pass_csp.watch(context, rendering, base_url)
+        return measure_late_shift(
+            context,
+            rendering,
+            base_url,
+            timeout=timeout,
+            prove=prove,
+            csp=csp,
+            forced_colors_run=forced_colors_run,
+        )
+    finally:
+        context.close()
 
 
-def _first_line(error: PlaywrightError) -> str:
-    """The first line of a Playwright error, which is where it says what went wrong."""
-    return str(error).strip().splitlines()[0]
+def _faulted(*faults: str, motion: Motion = NO_MOTION) -> LateOutcome:
+    """A late-script load that could not be measured honestly, and the motion it stilled.
+
+    Each of `faults` is reported, named as this load's; the first is the record's reason.
+    """
+    texts = tuple(f"late_shift: {fault}" for fault in faults)
+    return LateOutcome(LateShift(NOT_MEASURED, reason=texts[0]), texts, motion=motion)
 
 
 def measure_late_shift(
@@ -124,15 +185,55 @@ def measure_late_shift(
     timeout: float,
     prove: bool,
     csp: pass_csp.CspWatch = pass_csp.UNWATCHED,
+    forced_colors_run: bool = False,
 ) -> LateOutcome:
     """Load `rendering` with its scripts held until the first paint, and read what moved after.
 
     `csp` is what the caller installed on `context` to watch its Content Security Policy.
+    `forced_colors_run` says the run renders forced colors somewhere, so this page is held
+    to the value `rendering` asks for, `none` included.
+
+    A page whose script hands the browser on is measured where it lands (`pass_hand_off`).
+    A record of the wrong shape, or a read the page refused, is this load's fault rather than
+    an error that ends the run; so is a page that handed on more than once, or off the served
+    site, whatever else the load found.
     """
     context.add_init_script(init_script("watchShifts"))
     page = pass_csp.open_page(context, csp)
     hold = ScriptHold()
     page.route("**/*", hold.route)
+    page.on("load", hold.trail.saw_load)
+    try:
+        outcome = _measure_held(
+            page,
+            hold,
+            rendering,
+            base_url,
+            csp,
+            timeout=timeout,
+            prove=prove,
+            forced_colors_run=forced_colors_run,
+        )
+    except ProbeError as error:
+        outcome = _faulted(f"the probe's record could not be read: {error}")
+    except PlaywrightError as error:
+        outcome = _faulted(f"the page could not be read: {first_line(error)}")
+    hops = hand_off_fault(hold.trail, base_url)
+    return outcome if hops is None else _faulted(hops, motion=outcome.motion)
+
+
+def _measure_held(
+    page: Page,
+    hold: ScriptHold,
+    rendering: Rendering,
+    base_url: str,
+    csp: pass_csp.CspWatch,
+    *,
+    timeout: float,
+    prove: bool,
+    forced_colors_run: bool,
+) -> LateOutcome:
+    """Load the page with `hold` on its scripts, through any hand-off, and measure it."""
     try:
         page.goto(
             base_url + rendering.page,
@@ -140,22 +241,75 @@ def measure_late_shift(
             timeout=timeout * MS_PER_SECOND,
         )
     except PlaywrightError as error:
-        return _faulted(f"the page did not load: {_first_line(error)}")
-    try:
-        held, released, state = _hold_until_painted(page, hold, timeout=timeout)
-    except PlaywrightError as error:
-        return _faulted(f"the held scripts could not be released: {_first_line(error)}")
-    if not released and state.painted:
-        # Cut short while its fonts were still arriving: a face swapping in after the release
-        # would be charged to the scripts, which is what waiting for the fonts prevents.
-        return _faulted(
-            f"the page's fonts had not loaded after {timeout:g}s, so a face swapping in "
-            "later cannot be told from a late script"
-        )
+        return _faulted(f"the page did not load: {first_line(error)}")
+    measured = partial(
+        _measure_released,
+        page,
+        rendering=rendering,
+        csp=csp,
+        timeout=timeout,
+        prove=prove,
+        forced_colors_run=forced_colors_run,
+    )
+    while True:
+        held, fault = released_where_it_lands(page, hold, base_url, timeout=timeout)
+        if fault is not None:
+            return _faulted(fault)
+        # The document whose release was marked: a reading made once the page asked for a
+        # later one is not trusted, and that page, its scripts still held, is followed.
+        document = hold.released_through
+        try:
+            outcome, stayed = attempted_in(
+                document, hold.trail, partial(measured, held)
+            )
+        except HandedOn:
+            continue
+        if stayed:
+            return outcome
+
+
+def _measure_released(
+    page: Page,
+    held: list[str],
+    *,
+    rendering: Rendering,
+    csp: pass_csp.CspWatch,
+    timeout: float,
+    prove: bool,
+    forced_colors_run: bool,
+) -> LateOutcome:
+    """Measure the page whose scripts `held` were released, once it has loaded.
+
+    The caller measures it again where it lands when the page asked for a newer document
+    meanwhile (`pass_arrival.attempted_in`): its scripts are still held, so it is followed rather
+    than its predecessor's reading trusted.
+    """
     try:
         page.wait_for_load_state("load", timeout=timeout * MS_PER_SECOND)
     except PlaywrightError as error:
-        return _faulted(f"the page did not finish loading: {_first_line(error)}")
+        return _faulted(f"the page did not finish loading: {first_line(error)}")
+    return _measure_loaded(
+        page,
+        held,
+        rendering,
+        csp,
+        timeout=timeout,
+        prove=prove,
+        forced_colors_run=forced_colors_run,
+    )
+
+
+def _measure_loaded(
+    page: Page,
+    held: list[str],
+    rendering: Rendering,
+    csp: pass_csp.CspWatch,
+    *,
+    timeout: float,
+    prove: bool,
+    forced_colors_run: bool,
+) -> LateOutcome:
+    """Measure the loaded page whose scripts `held` were released: presentable, settled, read."""
     if not _wait_until_presentable(page, held, timeout=timeout):
         return _faulted(
             f"the page had not painted in its own fonts after {timeout:g}s, so a face "
@@ -163,15 +317,37 @@ def measure_late_shift(
         )
     settled, motion = _settled(page, timeout=timeout)
     if not settled:
-        return _faulted(f"the layout was still changing after {timeout:g}s", motion)
+        return _faulted(
+            f"the layout was still changing after {timeout:g}s", motion=motion
+        )
+    untaken = _emulation_faults(page, rendering, forced_colors_run)
+    if untaken:
+        return _faulted(*untaken, motion=motion)
     record = shift_record_from(probe(page, "lateShifts", heldUrls=held))
     faults = record_faults(record)
     if faults:
         late = LateShift(NOT_MEASURED, reason=faults[0])
         return LateOutcome(late, tuple(faults), motion=motion)
     late = LateShift(MEASURED, shifts=record.shifts)
-    outcome = _measured(page, late, held, csp, timeout=timeout, prove=prove)
+    unforced = partial(palette_faults, page, rendering, in_play=forced_colors_run)
+    outcome = _measured(page, late, held, csp, unforced, timeout=timeout, prove=prove)
     return replace(outcome, motion=motion)
+
+
+def _emulation_faults(
+    page: Page, rendering: Rendering, forced_colors_run: bool
+) -> list[str]:
+    """Each way this load's own page disagrees with the emulation `rendering` asks for.
+
+    The page load read its context back; this one is another, opened from the same options,
+    and nothing is trusted because it was asked for.
+    """
+    reads_reduce = page_state_from(probe(page, "state")).reduced_motion
+    return [
+        *motion_preference_faults(reads_reduce, rendering),
+        *zoom_faults(page, rendering),
+        *forced_colors_faults(page, rendering, in_play=forced_colors_run),
+    ]
 
 
 def _measured(
@@ -179,6 +355,7 @@ def _measured(
     late: LateShift,
     held: list[str],
     csp: pass_csp.CspWatch,
+    unforced: Callable[[], list[str]],
     *,
     timeout: float,
     prove: bool,
@@ -186,42 +363,21 @@ def _measured(
     """A measured load's outcome: its CSP findings read first, then its plant's verdict.
 
     A payload the collector was sent that its listener never sends is a fault, never a finding.
+    Between the two, `unforced` probes the palette (`pass_forced_colors.palette_faults`) and
+    answers with each fault: its element is one a page's own observer could see, so it comes
+    only once the shift record and the CSP findings are read, and before any plant. A fault
+    there is this load's, and nothing it read is counted.
     """
     try:
         found = pass_csp.violations(csp)
     except pass_csp.CspWatchError as error:
         fault = pass_csp.csp_fault(error)
         return LateOutcome(LateShift(NOT_MEASURED, reason=fault), (fault,))
+    faults = unforced()
+    if faults:
+        return _faulted(*faults)
     verdict = _prove(page, held, timeout=timeout) if prove else None
     return LateOutcome(late, verdict=verdict, csp=found)
-
-
-def _hold_until_painted(
-    page: Page, hold: ScriptHold, *, timeout: float
-) -> tuple[list[str], bool, HoldState]:
-    """Hold the scripts until the page paints or cannot, mark the release, and release them.
-
-    Returns the held urls, whether the hold ended on its own terms rather than running out of
-    `timeout`, and the last state read. A page that never painted is released anyway and left
-    to `pass_shift.record_faults`, since a held script blocking the rendering makes it
-    measurable; one that painted but never finished its fonts is the caller's to refuse.
-    """
-    state = HoldState(painted=False, fonts_loaded=False, blocked=False)
-
-    def ended() -> bool:
-        nonlocal state
-        state = hold_state_from(probe(page, "holdState"))
-        return state.ended
-
-    released = poll_until(
-        ended,
-        pause=pause(page),
-        clock=time.monotonic,
-        within=timeout,
-        interval=POLL_INTERVAL_SECONDS,
-    )
-    probe(page, "markRelease")
-    return hold.release(), released, state
 
 
 def _wait_until_presentable(page: Page, held: list[str], *, timeout: float) -> bool:
@@ -251,7 +407,7 @@ def _wait_until_presentable(page: Page, held: list[str], *, timeout: float) -> b
 def _settled(page: Page, *, timeout: float) -> tuple[bool, Motion]:
     """Whether the layout holds still for the quiet window, and the motion stilled on the way.
 
-    Each read first stills PROVABLY layout-inert motion alone: an animation naming at least one
+    Each read first stills provably layout-inert motion alone: an animation naming at least one
     property, every one of them in the class `LAYOUT_INERT_PROPERTIES` in
     `page_probe_motion.js` holds: a CSS animation's names read, over a DevTools session, from
     the `@keyframes` rule Chromium's style resolver applies to it (`pass_inert`), since its

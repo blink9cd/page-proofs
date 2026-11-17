@@ -8,7 +8,7 @@ a zero is a plausible measurement, and it would drag a median without anyone not
 each request's finish time in milliseconds after the earliest request, whose own absolute start
 is `debugData.networkStartTimeTs` in microseconds; the metrics audit gives first contentful
 paint as the absolute `observedFirstContentfulPaintTs`, also in microseconds. A font counts
-once its bytes had finished arriving by that paint. Both are OBSERVED clocks on purpose: the
+once its bytes had finished arriving by that paint. Both are observed clocks on purpose: the
 simulated FCP Lighthouse scores is a model of a slower network, and no request ever finished
 at a simulated time.
 
@@ -175,7 +175,7 @@ def lighthouse_version(report: object) -> str:
 def median_metrics(runs: Sequence[RunMetrics]) -> dict[str, float]:
     """Each tracked metric's median over `runs`, which must not be empty.
 
-    Per metric rather than the median RUN: the run with the median score need not hold the
+    Per metric rather than the median run: the run with the median score need not hold the
     median CLS, and each number is compared on its own.
     """
     return {

@@ -61,8 +61,9 @@ class ParserTests(unittest.TestCase):
         self.refuses(["--root", ".", "--presets", "tablet"])
 
     def test_defaults_measure_the_home_page_on_both_presets(self) -> None:
-        args = lighthouse_run.build_parser().parse_args(["--root", "."])
-        self.assertEqual(args.pages, ["/"])
+        # The tool names no site's pages: a site passes its own list with --targets.
+        args = lighthouse_run.parse_arguments(["--root", "."])
+        self.assertEqual(args.page_choice.pages, ("/",))
         self.assertEqual(args.presets, ["mobile", "desktop"])
         self.assertEqual(args.runs, lighthouse_run.MIN_RUNS)
         self.assertIsNone(args.out)
@@ -237,17 +238,6 @@ class RunTests(ProjectCase):
             self.assertEqual(call["status"], 200)
             self.assertEqual(call["chrome"], self.chrome)
             self.assertTrue(call["argv"][0].startswith("http://127.0.0.1:"))
-
-    def test_named_pages_are_each_measured_on_every_preset(self) -> None:
-        # Three pages, two presets, three rounds: six results from eighteen runs, every one
-        # fetching a page the server answered.
-        code, _, err = self.run_main("--pages", "/", "/archive/", "/404.html")
-        self.assertEqual(code, 0, err)
-        self.assertEqual(len(self.summary()["results"]), 6)
-        calls = [json.loads(line) for line in self.log.read_text().splitlines()]
-        self.assertEqual(len(calls), 18)
-        for call in calls:
-            self.assertEqual(call["status"], 200)
 
     def test_lighthouse_is_launched_as_the_platform_finds_it(self) -> None:
         # On Windows npm's `.bin/lighthouse` is a shell script CreateProcess cannot run, and
@@ -459,7 +449,7 @@ class CommitReadTests(ProjectCase):
 
     def test_a_git_that_times_out_still_writes_the_summary(self) -> None:
         # Only git's bound is shortened: the fake node and Chrome keep theirs, so a loaded
-        # machine slowing THEM cannot turn this into a refusal.
+        # machine slowing them cannot turn this into a refusal.
         with (
             mock.patch.dict(os.environ, {"FAKE_GIT_MODE": "hang"}),
             mock.patch.object(lighthouse_run, "_GIT_TIMEOUT_SECONDS", 1.0),

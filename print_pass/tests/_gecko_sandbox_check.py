@@ -13,7 +13,7 @@ tell the two apart. A rule that applies but matches nothing (a renamed service) 
 
 The binding to `sandbox_check` is the canary's, which can import nothing but the standard
 library; its module says what the function is and where it comes from. A host where it
-cannot be reached FAILS the proof, never skips it: the proof runs only where `sandbox-exec`
+cannot be reached fails the proof, never skips it: the proof runs only where `sandbox-exec`
 does, and every such host has it.
 
 Entry point assumptions: imported by the proof's fixtures, or by a suite that unittest

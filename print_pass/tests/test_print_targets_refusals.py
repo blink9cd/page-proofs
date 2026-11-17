@@ -117,7 +117,7 @@ class FileAndTargetRefusalTests(_Refusals):
 
     def test_a_page_that_is_not_a_server_path_is_refused(self) -> None:
         # Concatenated onto the origin's url, neither `//other/` nor `/\other/` moves the
-        # host. RESOLVED as a url reference, `//other/` names ANOTHER host to `urljoin` and
+        # host. Resolved as a url reference, `//other/` names another host to `urljoin` and
         # a browser alike, and `/\other/` does to a WHATWG parser such as a browser's, the
         # only kind that reads `/\` as `//`. The refusal guards that route.
         for page in ("home.html", "", 1, "//other/", "/\\other/"):

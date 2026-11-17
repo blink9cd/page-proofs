@@ -2,7 +2,7 @@
 // is stilled before each poll, so paced or endless motion is measured at rest rather than in its
 // first pause; and in the late-script load, only motion that moves no layout.
 //
-// WHAT THIS SUITE COVERS. Which animations `stillMotion` touches, what it does to each, and how
+// What this suite covers. Which animations `stillMotion` touches, what it does to each, and how
 // it counts them. One the page paused, one already finished and one never started are what a
 // visitor sees: left alone, and not counted. One on another timeline or at a zero rate does not
 // advance with time: left running, and counted as running. One that ends is finished. One that
@@ -12,7 +12,7 @@
 // moves (the names its applied `@keyframes` rule declares, which the late-script load's driver
 // hands back) is test_page_probe_motion_rules.mjs's.
 //
-// WHAT IS FAKED. The animations, as page_probe_motion_helpers.mjs's header says.
+// What is faked. The animations, as page_probe_motion_helpers.mjs's header says.
 import assert from "node:assert/strict";
 import test from "node:test";
 

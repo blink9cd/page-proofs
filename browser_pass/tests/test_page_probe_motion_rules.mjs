@@ -1,14 +1,14 @@
 // The in-page probe's motion half as the late-script load drives it: what a CSS animation moves is
-// read from the `@keyframes` rule the cascade APPLIES to it, which only the engine's style
+// read from the `@keyframes` rule the cascade applies to it, which only the engine's style
 // resolver knows, so the driver reads it over its DevTools session (pass_inert.py) and hands the
 // names back.
 //
-// WHAT THIS SUITE COVERS. The seam on the page's side. `listMotion` lists the running animations
+// What this suite covers. The seam on the page's side. `listMotion` lists the running animations
 // into one array the page keeps, and beside each, in `asks`, what finding its rule takes (its
 // name, its target and the pseudo-element of it), for a CSS animation whose rule could decide
 // its verdict alone: one that advances with time and whose getKeyframes() names layout-inert
 // properties only, or none. Every other stands beside a null, which costs the driver nothing.
-// `stillMotion` then stills that SAME array, handed back as `listed`, judging each animation by
+// `stillMotion` then stills that same array, handed back as `listed`, judging each animation by
 // the names beside it in `declared` together with its getKeyframes(): Chromium leaves custom
 // properties out of the latter for a CSS animation, registered or not, and a script may have
 // replaced the keyframes the rule gave it. Names unknown (anything but a list) leave a CSS animation running,
@@ -17,7 +17,7 @@
 // transition, a script's animate()) is read from getKeyframes() alone, which reports custom
 // properties for those. How the driver reads the rule is test_pass_inert.py's.
 //
-// WHAT IS FAKED. The animations, as page_probe_motion_helpers.mjs's header says.
+// What is faked. The animations, as page_probe_motion_helpers.mjs's header says.
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -124,7 +124,7 @@ test("a CSS animation whose applied rule moves layout-inert properties alone is 
 });
 
 test("a CSS animation whose rule declares a custom property is left running, though getKeyframes names nothing", () => {
-  // THE DEFECT THE RULE IS READ FOR: an empty getKeyframes() read as moving nothing, so a custom
+  // The defect the rule is read for: an empty getKeyframes() read as moving nothing, so a custom
   // property driving `margin-top` was stilled, and its seek charged to the scripts.
   const { page, animations } = pageWith([css("drift")]);
   assert.deepEqual(stillListed(page, animations, [["--m"]]), runningOnly(1));

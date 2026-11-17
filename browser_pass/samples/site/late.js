@@ -2,7 +2,7 @@
 // to catch. It adds a banner above everything else in <main>, so the page's content moves down.
 //
 // faulty.html loads it as an ordinary module, which runs after the page has first painted.
-// blocked.html loads the SAME file with blocking="render", so it runs before anything is
+// blocked.html loads the same file with blocking="render", so it runs before anything is
 // painted and nothing on screen can move.
 const banner = document.createElement("p");
 banner.className = "banner";

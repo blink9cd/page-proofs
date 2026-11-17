@@ -2,7 +2,7 @@
 
 `page.evaluate`, `BrowserContext.close` and `Browser.close` take no timeout, and Playwright's
 synchronous API may only be called from the thread that started it, so a stalled renderer cannot
-be interrupted from another thread either. What a second thread CAN do is watch the clock. Each
+be interrupted from another thread either. What a second thread can do is watch the clock. Each
 bounded step runs inside `Watchdog.bound`; if it overruns, the watchdog calls `on_expire` from
 its own thread. The default, `abandon`, names the step on stderr and ends the process with exit 2
 (the tool's "could not measure honestly"), which also closes Playwright's driver pipe, and the

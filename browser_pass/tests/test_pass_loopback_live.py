@@ -1,4 +1,4 @@
-"""Grouped suite: the LIVE `--loopback-only` baseline, with no extension, in Firefox and WebKit.
+"""Grouped suite: the live `--loopback-only` baseline, with no extension, in Firefox and WebKit.
 
 The guarded page (`_guard_fixtures.py`) is measured once in each engine, alone: each must
 refuse its image off loopback, at its guard's proxy and in its own words, while loopback still

@@ -9,7 +9,9 @@ error it is. Every launch and close runs inside the watchdog, as every call a st
 does. What one state does is `print_engine_state`'s; what the engine may call on
 Playwright, and hands it, is `print_playwright`'s; what it is given and records is
 `print_record`'s, and what counts as a problem `print_judge`'s. This module re-exports the
-public names of all four, so callers import the engine from one place.
+public names of all four, so callers import the engine from one place. A stopped state's
+browser is asked, inside the watchdog, whether it is still connected, since Playwright closes
+a dead one without an error: a gone browser is an `EngineError`, never the page's finding.
 
 Entry point assumptions: Playwright is never imported here. The caller passes the real
 synchronous API (or a fake) in, and a base URL on the loopback address its own server binds;
@@ -126,7 +128,7 @@ _LAZY_IMAGE_SETTINGS: Final = tuple(
 
 # The settings Playwright's own headless launch passes in a `--blink-settings` of its own,
 # ahead of the caller's switches: a hovering, fine pointer, as a desktop page expects.
-# Chromium honors only the LAST `--blink-settings` (measured: a second switch replaced the
+# Chromium honors only the last `--blink-settings` (measured: a second switch replaced the
 # first's hover and pointer, on the shell and installed Chrome alike), so a launch passing
 # its own would silently drop these unless it repeats them.
 _PLAYWRIGHT_HEADLESS_SETTINGS: Final = (
@@ -189,7 +191,8 @@ def run_targets(
             `settings.timeout_s` is not a bound Playwright and the watchdog can keep.
         EngineError: the browser failed a call other than an action's or the probe's: a
             launch, opening or closing a state's context, a page load, a wait, a print, or a
-            browser close. It names the state or the browser.
+            browser close; or a state stopped by an action or the probe whose browser has
+            gone. It names the state or the browser.
     """
     _check_engine(settings.engine)
     _check_timeout(settings.timeout_s)
@@ -200,20 +203,42 @@ def run_targets(
         for target in targets.targets:
             for state in target.states:
                 browser, engine = launcher.browser_for(state)
-                records.append(
-                    run_state(
-                        browser,
-                        engine,
-                        target,
-                        state,
-                        effective,
-                        base_url=base_url,
-                        expected_hosts=targets.expected_offsite_hosts,
-                        bounder=bounder,
-                        clock=clock,
-                    )
+                record = run_state(
+                    browser,
+                    engine,
+                    target,
+                    state,
+                    effective,
+                    base_url=base_url,
+                    expected_hosts=targets.expected_offsite_hosts,
+                    bounder=bounder,
+                    clock=clock,
                 )
+                _refuse_a_gone_browser(browser, record, bounder, effective.timeout_s)
+                records.append(record)
     return tuple(records)
+
+
+def _refuse_a_gone_browser(
+    browser: BrowserLike, record: StateRecord, bounder: Bounder, timeout_s: float
+) -> None:
+    """Raise when a stopped state's browser has gone: its finding is the browser's.
+
+    Playwright closes a dead browser's context, and the browser itself, without an error,
+    so a browser that died inside an action or the probe would otherwise leave that step's
+    finding alone, exit 1, blaming the page. Only a stopped state, one with no read-back, is
+    asked; a state that printed had a live browser to the end.
+
+    Raises:
+        EngineError: the browser is no longer connected, naming the state.
+    """
+    if record.probe is not None:
+        return
+    where = f"{record.target}/{record.state}"
+    with bounder.bound(timeout_s, f"browser.is_connected {where}"):
+        connected = browser.is_connected()
+    if not connected:
+        raise EngineError(f"{where}: the browser went while the state ran")
 
 
 def _backgrounds(value: str) -> Backgrounds:

@@ -22,6 +22,7 @@ _TOOL_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_TOOL_DIR / "src"))
 
 import gecko_command  # noqa: E402 - the tool's private src/, via the insert above
+import gecko_home  # noqa: E402 - the shared library, on the path by the import above
 import gecko_launch  # noqa: E402 - as above
 from print_record import EngineError  # noqa: E402 - the tool's private src/
 
@@ -257,33 +258,28 @@ class DriverEnvTests(unittest.TestCase):
         self.assertEqual(env["TMPDIR"], "scratch")
         self.assertEqual(base, {"PATH": "bin", "TMPDIR": "elsewhere"})
 
-    def test_firefoxs_own_switches_and_logs_in_the_base_never_reach_it(self) -> None:
-        # Each would change what Firefox does, or where it writes: a log file of its own,
-        # a crash report's destination, its content sandbox off, TLS keys written out.
-        base = {
-            "PATH": "bin",
-            "MOZ_LOG_FILE": "log",
-            "MOZ_CRASHREPORTER_URL": "http://192.0.2.1/",
-            "MOZ_DISABLE_CONTENT_SANDBOX": "1",
-            "MOZ_FORCE_DISABLE_E10S": "1",
-            "NSPR_LOG_MODULES": "all:5",
-            "NSPR_LOG_FILE": "nspr",
-            "SSLKEYLOGFILE": "keys",
-            "XMOZ_KEPT": "kept",
-        }
-        env = gecko_launch.driver_env(base, _scratch(Path("scratch")))
-        self.assertEqual(
-            sorted(env),
-            [
-                "CFFIXED_USER_HOME",
-                "MOZ_APP_DATA",
-                _NONLOCAL,
-                "MOZ_LOCAL_APP_DATA",
-                "PATH",
-                "TMPDIR",
-                "XMOZ_KEPT",
-            ],
-        )
+    def test_a_made_scratch_gets_every_redirect_under_its_own_root(self) -> None:
+        # The four redirects every Gecko launch carries, each its own folder under this
+        # run's throwaway root, and the tripwire on top of them.
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        scratch = gecko_launch.make_scratch(Path(folder.name) / "run")
+        env = gecko_launch.driver_env({}, scratch)
+        redirected = [Path(env[key]) for key in gecko_home.REDIRECTED]
+        self.assertEqual(len(set(redirected)), len(gecko_home.REDIRECTED))
+        for path in redirected:
+            with self.subTest(path=path.name):
+                self.assertTrue(path == scratch.root or scratch.root in path.parents)
+        self.assertEqual(env[_NONLOCAL], "1")
+
+    def test_what_gecko_home_drops_never_reaches_it(self) -> None:
+        # The drop set is gecko_home's alone: a key it is made to drop is dropped here too, so
+        # print_pass can never keep a copy of its own that drifts apart.
+        base = {"PATH": "bin", "KEPT": "kept"}
+        with mock.patch.object(gecko_home, "DROPPED_KEYS", frozenset({"PATH"})):
+            env = gecko_launch.driver_env(base, _scratch(Path("scratch")))
+        self.assertNotIn("PATH", env)
+        self.assertEqual(env["KEPT"], "kept")
 
 
 class DriverCommandTests(unittest.TestCase):

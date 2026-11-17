@@ -23,12 +23,12 @@ import suite_select  # noqa: E402 - import follows the sys.path bootstrap above
 # correctness. too_slow is suppressed as well: on a cold .hypothesis cache the first
 # draw also pays Hypothesis's one-time setup, which under load outlasts the limit.
 settings.register_profile(
-    "fuzz_gate_deterministic",
+    "deterministic",
     derandomize=True,
     deadline=None,
     suppress_health_check=[HealthCheck.too_slow],
 )
-settings.load_profile("fuzz_gate_deterministic")
+settings.load_profile("deterministic")
 
 #: Fixture module names, unique to this suite so a discovery here can never collide in
 #: ``sys.modules`` with a real module of the same name.

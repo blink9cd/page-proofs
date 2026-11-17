@@ -13,7 +13,7 @@ where a rendering needs it, so the engine's own modules each make one call into 
   page's own on another origin (an embed) is held to that origin's policy, not the site's,
   and is not kept either.
   The listener is an init script, and an engine runs none with the page's scripts off, so a
-  scripts-off rendering is NOT MEASURED for this detector, never clean (`pass_checks.csp_watched`).
+  scripts-off rendering is not measured for this detector, never clean (`pass_checks.csp_watched`).
   Every engine still logs each violation as a console error, scripts on and off, so the
   `console_error` detector reports it too: twice with scripts on, and only there with them off.
 - **Read** once the page is measured, before any plant: each distinct violation is one finding,
@@ -193,7 +193,7 @@ def _policy_of(page: Page) -> str | None:
 
 
 def prove(page: Page, watched: CspWatch, *, timeout: float) -> bool:
-    """Plant a broken policy, LAST, and whether the log reported it within `timeout`.
+    """Plant a broken policy, last, and whether the log reported it within `timeout`.
 
     False without a log, and nothing planted: with scripts off nothing could report it, which
     `pass_checks.plant_verdicts` calls `n/a`. The report arrives after the plant returns, as

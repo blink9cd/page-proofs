@@ -22,12 +22,12 @@ sys.path.insert(0, str(_TOOL_DIR / "src"))
 import print_offsite  # noqa: E402 - the tool's private src/, via the insert above
 
 settings.register_profile(
-    "fuzz_gate_deterministic",
+    "deterministic",
     derandomize=True,
     deadline=None,
     suppress_health_check=[HealthCheck.too_slow],
 )
-settings.load_profile("fuzz_gate_deterministic")
+settings.load_profile("deterministic")
 
 #: The one host most cases list.
 _EXAMPLE = ("example.org",)

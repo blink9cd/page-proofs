@@ -23,11 +23,8 @@ from pathlib import Path
 # can shadow it.
 sys.path.insert(1, str(Path(__file__).resolve().parents[2] / "loopback_site"))
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
-import lighthouse_run  # noqa: E402 - import follows the sys.path bootstrap above
 import loopback_site  # noqa: E402 - import follows the sys.path bootstrap above
-from _lighthouse_run_fixtures import write_pages  # noqa: E402 - as above
+from _lighthouse_run_fixtures import PAGE_FILES, write_pages  # noqa: E402 - as above
 
 _TIMEOUT = 5.0
 
@@ -90,9 +87,11 @@ class ConfirmTests(unittest.TestCase):
             loopback_site.page_file(self.src, "/404.html"), self.src / "404.html"
         )
 
-    def test_confirms_every_default_page(self) -> None:
+    def test_confirms_every_fixture_page(self) -> None:
+        # Each page as a server path: a folder's index.html is served at the folder.
+        pages = ["/" + relative.removesuffix("index.html") for relative in PAGE_FILES]
         with loopback_site.serve_directory(self.src) as base_url:
-            for page in lighthouse_run.DEFAULT_PAGES:
+            for page in pages:
                 loopback_site.confirm_serves(base_url, self.src, page, timeout=_TIMEOUT)
 
     def test_refuses_a_server_answering_from_another_tree(self) -> None:

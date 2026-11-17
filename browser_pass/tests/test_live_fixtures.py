@@ -304,6 +304,7 @@ _SIBLINGS = (
     "bounded_run",
     "commit_facts",
     "csp_watch",
+    "gecko_home",
     "help_formatter",
     "loopback_site",
     "stdio_utf8",
@@ -339,9 +340,14 @@ class SiblingShadowingTest(unittest.TestCase):
         cases = {
             "browser_pass": (
                 tool,
-                [n for n in _SIBLINGS if n not in {"csp_watch", "suite_select"}],
+                [
+                    n
+                    for n in _SIBLINGS
+                    if n not in {"csp_watch", "gecko_home", "suite_select"}
+                ],
             ),
             "pass_csp": (tool / "src", ["csp_watch"]),
+            "pass_firefox_home": (tool / "src", ["gecko_home"]),
             "test_browser_pass": (tool, ["suite_select"]),
             "_live_fixtures": (tool / "tests", ["bounded_run", "loopback_site"]),
             "test_pass_progress_serve": (
@@ -375,6 +381,7 @@ class SiblingShadowingTest(unittest.TestCase):
             ),
             "commit_facts": (root / "commit_facts", ["bounded_run"]),
             "test_csp_watch": (root / "csp_watch", ["bounded_run"]),
+            "gecko_home": (root / "gecko_home", ["bounded_run"]),
             "test_csp_watch_live": (root / "csp_watch" / "tests", ["loopback_site"]),
             "bounded_run": (root / "bounded_run", ["stdio_utf8"]),
             "loopback_site": (root / "loopback_site", ["stdio_utf8"]),

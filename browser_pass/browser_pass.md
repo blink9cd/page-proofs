@@ -3,7 +3,10 @@
 Renders a web project's pages in pinned Chromium, Firefox and WebKit builds, at every viewport in a
 targets file (phones in portrait _and_ landscape), light and dark, with scripts on and off, and
 each _state_ the file names: a page reached by stored values and clicks rather than by its load
-alone. It runs its page-load detectors on every rendering, loads each page once more in Chromium
+alone. Asked to, it also renders a desktop window as a visitor sees it at a browser zoom level
+(see "Zoom"), and each rendering again in the engine's emulated forced colors (see "Forced
+colors"), and keeps a picture of each rendering for what only an eye can judge (see
+"Screenshots"). It runs its page-load detectors on every rendering, loads each page once more in Chromium
 to catch what a late script moves, compares each engine's layout with the first engine's, and
 exits `0`, `1` or `2`.
 
@@ -24,8 +27,8 @@ Building this tool found two more:
 
 - the shared loopback server reset part of every Chromium page load, because it listened with
   `socketserver`'s queue of five (fixed in `loopback_site`);
-- Firefox reads the real profile folder in the home directory at startup, even when handed a
-  throwaway profile.
+- Firefox finds the real home, its profile folders and its temporary folder at startup, even when
+  handed a throwaway profile.
 
 The tool turns each of these into a guard that refuses to measure, rather than a note someone
 has to remember.
@@ -54,27 +57,53 @@ python browser_pass/browser_pass.py --targets "<targets file>" --serve "<built s
   --engines webkit --orientations landscape --modes dark
 ```
 
+And the desktop zoom pass, beside the plain renderings (see "Zoom"):
+
+```bash
+python browser_pass/browser_pass.py --targets "<targets file>" --serve "<built site>" \
+  --zoom 100 150 200 400
+```
+
+And the forced-colors pass, beside the plain renderings, in the two engines whose pinned
+builds force a palette (see "Forced colors"; WebKit's `active` renderings would be refused):
+
+```bash
+python browser_pass/browser_pass.py --targets "<targets file>" --serve "<built site>" \
+  --engines chromium firefox --forced-colors none active
+```
+
+Either pass is judged by eye as well, for what no detector reads, so add `--screenshots` to
+keep a picture of every rendering measured (see "Screenshots"):
+
+```bash
+python browser_pass/browser_pass.py --targets "<targets file>" --serve "<built site>" \
+  --engines chromium firefox --forced-colors none active --screenshots
+```
+
 The sample under `samples/` is a run to check the tool by hand: its `README.md` gives the
 command and says what each rendering should report.
 
 ## Options
 
-| Option                     | Default                                                    | Meaning                                                                                                                                                                            |
-| -------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--targets PATH`           | required                                                   | TOML file naming the pages and viewports (see "The targets file").                                                                                                                 |
-| `--serve PATH`             | none                                                       | Folder to serve on loopback and measure. Without it, the targets file's `base_url`.                                                                                                |
-| `--engines NAME ...`       | `chromium firefox webkit`                                  | Engines to render in. The first is the reference the others are compared against.                                                                                                  |
-| `--orientations NAME ...`  | `portrait landscape`                                       | Which orientations of a rotating (phone) viewport run. A fixed viewport always runs.                                                                                               |
-| `--modes NAME ...`         | `light dark`                                               | Color schemes, set with the engine's own `prefers-color-scheme` emulation.                                                                                                         |
-| `--scripts NAME ...`       | `on off`                                                   | Scripting on, and off through the engine's own switch. Never a CSP.                                                                                                                |
-| `--browsers PATH`          | see "Installing the engines"                               | Folder holding the engine builds.                                                                                                                                                  |
-| `--out PATH`               | none: a `browser_pass_runs` folder beside the targets file | Folder receiving one new timestamped run folder. The default is gitignored.                                                                                                        |
-| `--timeout SECONDS`        | `30.0`                                                     | Seconds allowed for each step of a page: its load, its settle, each action of a state, and each wait of the late-script load.                                                      |
-| `--prove`                  | off                                                        | Also plant one fault per detector in every rendering, and fail if one goes uncaught.                                                                                               |
-| `--require-csp`            | off                                                        | Also find each page as it loads, scripts on and off, whose markup declares no Content-Security-Policy meta. Never a state.                                                         |
-| `--chromium-extension DIR` | none                                                       | An unpacked extension folder holding `manifest.json`, loaded into every Chromium context, in Chromium's full build. Implies `--loopback-only` (see "Measuring with an extension"). |
-| `--firefox-extension XPI`  | none                                                       | A Mozilla-signed `.xpi` whose manifest gives a gecko id, sideloaded into every Firefox context's throwaway profile. Implies `--loopback-only`.                                     |
-| `--loopback-only`          | off                                                        | Refuse requests off the served origin in Chromium (full build) and Firefox, off 127.0.0.1 in WebKit, whose other loopback ports and UDP stay open: an extension run's baseline.    |
+| Option                     | Default                                                    | Meaning                                                                                                                                                                                                                                                                                                                                               |
+| -------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--targets PATH`           | required                                                   | TOML file naming the pages and viewports (see "The targets file").                                                                                                                                                                                                                                                                                    |
+| `--serve PATH`             | none                                                       | Folder to serve on loopback and measure. Without it, the targets file's `base_url`.                                                                                                                                                                                                                                                                   |
+| `--engines NAME ...`       | `chromium firefox webkit`                                  | Engines to render in. The first is the reference the others are compared against.                                                                                                                                                                                                                                                                     |
+| `--orientations NAME ...`  | `portrait landscape`                                       | Which orientations of a rotating (phone) viewport run. A fixed viewport always runs.                                                                                                                                                                                                                                                                  |
+| `--modes NAME ...`         | `light dark`                                               | Color schemes, set with the engine's own `prefers-color-scheme` emulation.                                                                                                                                                                                                                                                                            |
+| `--scripts NAME ...`       | `on off`                                                   | Scripting on, and off through the engine's own switch. Never a CSP.                                                                                                                                                                                                                                                                                   |
+| `--zoom PERCENT ...`       | `100`                                                      | Desktop zoom levels, each a whole percent from 100 to 500. `100` is every viewport as written; any other renders the targets file's `zoom_base` viewport divided by the factor, at that pixel density (see "Zoom").                                                                                                                                   |
+| `--forced-colors NAME ...` | `none`                                                     | Forced colors, `none` or `active`, through the engine's own emulation and read back in the page. `none` is every rendering as it always was; `active` renders each with a forced palette emulated, and a value listed twice runs once. The pinned WebKit forces no palette, so name `--engines chromium firefox` with `active` (see "Forced colors"). |
+| `--browsers PATH`          | see "Installing the engines"                               | Folder holding the engine builds.                                                                                                                                                                                                                                                                                                                     |
+| `--out PATH`               | none: a `browser_pass_runs` folder beside the targets file | Folder receiving one new timestamped run folder. The default is gitignored.                                                                                                                                                                                                                                                                           |
+| `--timeout SECONDS`        | `30.0`                                                     | Seconds allowed for each step of a page: its load, its settle, each action of a state, and each wait of the late-script load.                                                                                                                                                                                                                         |
+| `--prove`                  | off                                                        | Also plant one fault per detector in every rendering, and fail if one goes uncaught.                                                                                                                                                                                                                                                                  |
+| `--screenshots`            | off                                                        | Also keep a full-page PNG of every rendering measured, in a `screenshots` folder inside the run folder, taken before any `--prove` plant (see "Screenshots").                                                                                                                                                                                         |
+| `--require-csp`            | off                                                        | Also find each page as it loads, scripts on and off, whose markup declares no Content-Security-Policy meta. Never a state.                                                                                                                                                                                                                            |
+| `--chromium-extension DIR` | none                                                       | An unpacked extension folder holding `manifest.json`, loaded into every Chromium context, in Chromium's full build. Implies `--loopback-only` (see "Measuring with an extension").                                                                                                                                                                    |
+| `--firefox-extension XPI`  | none                                                       | A Mozilla-signed `.xpi` whose manifest gives a gecko id, sideloaded into every Firefox context's throwaway profile. Implies `--loopback-only`.                                                                                                                                                                                                        |
+| `--loopback-only`          | off                                                        | Refuse requests off the served origin in Chromium (full build) and Firefox, off 127.0.0.1 in WebKit, whose other loopback ports and UDP stay open: an extension run's baseline.                                                                                                                                                                       |
 
 ## The targets file
 
@@ -83,11 +112,17 @@ base_url = "http://127.0.0.1:8123"   # optional: used only when --serve is not g
 not_found = "/404.html"              # optional, with --serve only: answers a page with no file, 404
 pages = ["/", "/archive/", "/index.html#latest", "/?panel=1"]  # server paths, each starting with /
 redirects = ["/archive/"]            # optional, with --serve only: meta-refresh pages to follow
+reduced_motion = ["/?panel=1"]       # optional: pages measured asking for less motion
 
 [[viewport]]        # one table per size
 width = 390
 height = 844
 rotates = true      # a phone: also runs on its side (844x390)
+
+[[viewport]]
+width = 1280
+height = 800
+zoom_base = true    # a desktop window: what --zoom levels above 100 render from
 
 [[state]]           # optional: a page reached by more than its load
 name = "after-start"
@@ -97,7 +132,10 @@ actions = [{ click = "#start" }, { wait_for = "#panel" }, { wait_ms = 300 }]
 ```
 
 A viewport marked `rotates` runs as its taller shape (portrait) and its wider one (landscape),
-whichever way round the file writes it. A viewport without it runs once, as written. An unknown
+whichever way round the file writes it. A viewport without it runs once, as written. A viewport
+marked `zoom_base` is the window a `--zoom` level above 100 renders from (see "Zoom"). It runs
+plain as well, like any other, and it must be a fixed one: `zoom_base` on a viewport that
+`rotates` is refused, since a phone has no desktop zoom. An unknown
 key is refused rather than ignored, so a misspelled `rotate` fails loudly instead of quietly
 measuring portrait only. A targets file belongs to the project it measures, since which pages
 and sizes matter is that project's call.
@@ -166,10 +204,119 @@ anything renders, naming the page and the reason:
 - a listed page declares no meta refresh, or has no file;
 - a listed page refreshes after a delay rather than at once;
 - its destination is off the served site, is not served with its own file, or is itself a meta
-  refresh (one hop is followed, never a chain).
+  refresh (one hop is followed, never a chain);
+- the targets file lists its destination too, and `reduced_motion` lists one of the two pages
+  but not the other: the page is measured at its destination with one motion preference, so
+  list both or neither.
 
 `redirects` needs `--serve`, as `not_found` does: only a tree this run serves is read before it
 is measured, so the key is refused without it. Without `--serve` no page is read for a refresh.
+
+### A page that hands the browser on by script
+
+A page's own script can replace its location as it loads. A site's 404 page may, at the
+addresses it answers for the home page: a classic head script that calls `location.replace`
+before the body exists. A visitor who types such an address meets the page
+it hands on to, so that is the page measured, and nothing needs declaring: unlike a meta
+refresh, a script's hand-off cannot be read from the markup before the browser runs it.
+
+**What is followed.** Both loads note each document the main frame asks for. In the page load,
+`load` is the arrived page's, and before anything is read the load also waits until the
+document shown is the arrived one, as its own navigation entry names it, and has loaded: a
+page read between the two documents could be read from the one being torn down. An engine can
+fire the abandoned document's `load` before the hand-off is even asked for, and a page can
+hand on at any point after that. So everything the page load does after `load` (the settle,
+any state's actions, the read-back, the detectors, the digest, the picture, and with `--prove`
+the proof) is made again
+in the arrived page when the page asked for a newer document while it ran, cut short by that
+or not, and a picture taken of the page left behind is removed, every tile of it. A read the
+page refused with no hand-off to account for it is the rendering's fault (`the page could not
+be read: ...`), never an error that ends the run. The detectors, the read-back, the digest, and
+any picture are then the arrived page's, and a hand-off seen only after them that is the
+page's second is the one-hop fault below, never a reading taken on trust. In the late-script
+load each script is held for the document that was the latest asked for when it was
+requested, and a release lets through only that document's scripts and those of any document
+before it. So the arrived page's scripts wait whenever the hand-off comes: set off by the
+release itself, or by an inline script while the first page's scripts are still held. A
+script the abandoned page asks for after its hand-off was requested is counted as the arrived
+page's: it is held, released with the arrived page's scripts, and listed among its held ones. The
+release is made in rounds, one per document: a round waits until its document is the one
+shown, waits for it to paint in its own fonts as it does for any page, marks the release, and
+lets that document's scripts through. A round during which the page asked for a newer document
+cannot say which document its mark landed in, so the next round marks the release again in
+the arrived page, whose scripts are still held, and only then lets them through; the later
+mark is the one the record keeps, and it is the arrived page's own release. The load then
+measures the late shifts of the page the visitor lands on. The abandoned page's `load` can
+come before the hand-off's request is seen, so the load can take the first page for the one to
+measure; when the page asks for a newer document while that measurement runs, the reading is
+dropped, and the arrived page, its scripts still held, is followed through its own round and
+measured. A release is never marked in a
+document whose scripts ran unheld: that would be the raced reading the load exists to
+prevent. The report's facts name each hand-off
+followed, as ``- Hand-offs followed: `/start` to `/index.html?from=start` ``, and each
+rendering's record in `report.json` carries the address it arrived at, `arrived`, or `null`.
+
+**What is excused, and why.** The document abandoned had requests in flight, and the engine
+cancels them as it tears that document down: they were never going to finish, and no visitor
+waits on them. Firefox reports each as a failed request with `NS_BINDING_ABORTED`, and WebKit
+with `cancelled`; the pinned Chromium reported none, on a 404 page that hands on or on a fixture whose
+fetch was still in flight. Only those words are excused, matched whole, and only for a request
+sent while a document that a later one replaced was the latest asked for. That is decided when
+the findings are read, not when the failure arrives, since Firefox reported the cancel before
+the hand-off's own request. A request is counted in whichever document was the latest asked for
+when it was sent, which the engine does not say: so one the abandoned document sends after the
+hand-off's request is counted in the arrived document, and its cancel, in Firefox or WebKit,
+stays a finding of the page measured. A real failure stays a finding in either document, a 404 or a reset
+connection among them, and so does a canceled request of the page measured. The abandoned
+document's own 404, for a page with no file, is excused as it always was (see "A page with no
+file"), and nothing else of it is.
+
+**One hop.** A page that hands on, and whose arrived page hands on again, is an instrument fault
+naming every address, `the page handed the browser on more than once, from /a to /b to /c; one
+hand-off is followed`, in either load: a chain is no page a visitor can be said to land on. The
+late-script load holds the second arrived page's scripts no longer, so the chain shows itself
+rather than waiting `--timeout` out. A hand-off is followed only on the served site, by the
+rule a declared meta refresh is held to (the same scheme, host and port as the served
+address): one to anywhere else is an instrument fault naming its address, `the page handed the
+browser on to http://203.0.113.9/elsewhere, off the served site; a hand-off is followed only
+on it`, in either load, and the page it points at is never waited for or measured. The
+browser has asked for that address by then: `--loopback-only` is what keeps such a request
+off the network. A page whose arrived document does not come within
+`--timeout` is a fault naming it; so is one answered by a server's redirect, whose navigation
+entry never names the address asked for. And any record of the wrong shape, or any read the page
+refused, in the late-script load is that load's fault (`the probe's record could not be read:
+...`, `the page could not be read: ...`), as a record of the wrong shape is the page load's,
+never an error that ends the run with no report.
+
+### A page measured asking for less motion
+
+Every page is measured with no motion preference, `prefers-reduced-motion: no-preference`, as
+most readers' browsers send. A page listed in `reduced_motion` is measured asking for less
+motion instead, `reduce`, in every rendering of it, a state's included, and in both its loads:
+the page load and the late-script load each open their context with it. Only the pages listed
+are, so every other page is still measured as most readers meet it.
+
+It is for a page whose own motion never ends and is its content, a script-drawn animation that
+draws a frame for as long as the page is open: the settle waits for a layout that holds still,
+and such a page never gives one, so every engine refuses it as `the layout was still changing
+after ...`. Asked for less motion, a page that honors the preference draws one still frame, and
+that is what a reader who asks for less motion sees. A page whose motion stops on its own needs
+no entry: the settle brings ordinary CSS and Web Animations motion to rest itself (see
+"Stilling motion").
+
+Nothing is trusted because it was asked for. Each load reads the preference back from inside
+its page, as it does for every page, and a page that reads anything else is an instrument
+fault: `prefers-reduced-motion reads no-preference, asked for reduce`. The late-script load's
+settle is unchanged: it stills only motion it can prove layout-inert, whatever the preference,
+since the preference changes what the page draws, not what a seek of it would charge to the
+scripts.
+
+The key names pages the file lists, each once; a page it does not list, a page named twice, or
+anything but a list of pages is refused, naming the key. A page followed to its destination
+(`redirects`) asks for what it was listed with, unless the destination is listed too: then the
+two must agree, and a pair listed apart stops the run before anything renders. The report's
+facts name each page so measured, and each rendering's record in `report.json` carries its
+`reduced_motion`.
 
 ### States
 
@@ -199,19 +346,299 @@ something that never becomes clickable) is an instrument fault, exit `2`, naming
 the action, counted from one: `state after-start: action 2 (click "#x") timed out`. The state was
 never reached, so nothing measured after it would be a measurement of it.
 
+## Zoom
+
+`--zoom` renders a desktop window as a visitor sees it with the browser zoomed. It is
+an axis like `--modes`: every level listed runs. `100` is the plain level, every viewport as
+written, and it is the default, so a run that names no level is the run it always was. Any
+other level renders only the viewports the targets file marks `zoom_base`.
+
+**The method.** Zooming a desktop browser to a level L does two things to a page: its layout
+gets fewer CSS pixels, and each CSS pixel is drawn on more device pixels. So for a level L and a
+base of W by H, the context's viewport is W x 100 / L by H x 100 / L, each rounded to the
+nearest whole pixel, a half rounding up (1280 at 150% is 853.33, so 853; 5 at 200% is 2.5, so
+3), and its `device_scale_factor` is L / 100:
+
+| Level | A 1280x800 base renders as | Pixel density |
+| ----- | -------------------------- | ------------- |
+| 150   | 853x533                    | 1.5           |
+| 200   | 640x400                    | 2             |
+| 400   | 320x200                    | 4             |
+
+A narrowed viewport alone would show the layout and miss the drawing, and the CSS `zoom`
+property is a different feature, which changes what the page itself computes; both were
+declined when the method was chosen. Measured in the pinned builds, Chromium, Firefox, and
+WebKit all honor the divided viewport and the multiplied density, the fractional 1.5 included,
+scripts on and off.
+
+**Why 150 is worth its own renderings.** A whole-number factor keeps every CSS pixel on whole
+device pixels: at 200% a 1px line is exactly 2 device pixels, and at 400% exactly 4. So those
+two levels exercise the narrowed layout and never fractional-pixel drawing. At 150% a 1px line
+is one and a half device pixels, and a box at an odd CSS offset starts halfway through one, so
+the engine has to round or blend where the whole-number levels never ask it to. That is the
+fractional-pixel risk, and only a fractional level reaches it.
+
+**The read-back.** Nothing is trusted because it was asked for. Before a zoomed rendering is
+measured, the page reports its own `window.innerWidth`, `window.innerHeight`, and
+`window.devicePixelRatio`, and any disagreement with the size and density asked for is an
+instrument fault, exit `2`: `zoom 150%: the page reads 853x533 at density 1, asked for 853x533
+at density 1.5`. An engine that ignored the density would otherwise pass as a zoom it never
+rendered. This is one more read beside the read-back every rendering gets (see "What makes a
+zero mean something"), which a zoomed rendering goes through as well, at its zoomed size. The
+late-script load opens a second context, so its page is asked the same three values once it has
+settled, before its shifts are read; a disagreement there is that load's instrument fault,
+`late_shift: zoom 150%: ...`, and its late shifts and CSP findings are not counted.
+
+**What a zoomed rendering is.** In every other way it is a rendering like any other: every
+detector runs on it, `--prove` plants and catches every fault in it, a state is reached in it,
+Chromium loads it a second time for late shifts in a context of the same size and density,
+read back the same way, and it is compared across engines, with the same level only. Its name carries its level after its
+size, `chromium / 853x533 @150% light scripts-on`, so it cannot be mistaken for a plain rendering
+of the same pixel size, and a plain rendering's name is unchanged. `--orientations` does not
+filter it, since a `zoom_base` viewport does not rotate.
+
+**A level with nothing to zoom is refused.** A level above 100 when no viewport is a `zoom_base`
+would render nothing, so the run stops with exit `2` before anything renders, naming the levels
+and the key to add, and never passes as a zoom pass that measured no zoom. So does a level that
+divides a side of a `zoom_base` viewport to no pixels at all, as 400% does a side of 1px: no
+engine opens a viewport of no width, so the run stops with exit `2`, naming the level, the base,
+and the size it would have had. A level that is not a whole percent from 100 to 500, the most a
+desktop browser's own zoom reaches, is refused as a usage error.
+
+**What it does not measure.** The detectors read layout: overflow, edges, targets, and the
+digest. What a fractional density does to the drawing itself, a blurred hairline or a
+partial-alpha edge, is paint, which no detector here reads (the "Deliberately not measured"
+paragraph under "What makes a zero mean something"). So a clean zoomed rendering says the layout
+held at that level, and says nothing of how its edges were drawn. That is for a person to
+judge from the rendering's picture, which `--screenshots` keeps at the level's own pixel
+density (see "Screenshots").
+
+## Forced colors
+
+`--forced-colors` renders a page with the engine emulating forced colors, the mode in which a
+browser replaces the colors a page asks for with a small palette the user chose. It is an axis
+like `--modes`: every value listed runs, in every viewport, mode, scripting setting, zoom level,
+and state. `none` is the default, so a run that names no value is the run it always was, in the
+same order and under the same names. `active` adds a rendering of each with the emulation on.
+
+**The method.** The engine's own emulation, Playwright's `forced_colors` context option, set
+to `active` or `none` on each rendering's context. Never a stylesheet or a policy standing in
+for it: either would leave `(forced-colors: active)` unmatched, and so lay out a page no
+visitor in the mode ever sees. `none` is what Playwright gives a context that asks for nothing,
+so a `none` rendering's context is the one it always had.
+
+**It is an emulation, not a system contrast theme.** The palette is the engine's own. No real
+theme's colors are tried, and neither is `prefers-contrast`, which is another feature. What a
+page looks like under a real Windows contrast theme is a question for a real Windows machine.
+
+**The read-back.** Nothing is trusted because it was asked for. In a run that renders `active`
+anywhere, every rendering's page is asked two things, and a disagreement in either, either
+way, is an instrument fault, exit `2`. A `none` rendering is held to `none` there because the
+report then states the axis, and a comparison between the two values is only as good as both.
+
+- **The media query**, before the page is measured: whether its own `(forced-colors: active)`
+  matches. `forced-colors reads none, asked for active` is an engine that ignored the
+  emulation, and `forced-colors reads active, asked for none` a plain rendering that is not
+  plain.
+- **The palette**, since an engine can match the query and force nothing. A transient element
+  asks for one author color, `rgb(1, 2, 3)`, with `forced-color-adjust: auto`, and the page
+  reports the color it computes to. Under `active` that must be any other color:
+  `forced-colors: the query matches but an author color was not replaced`. Under `none` it
+  must be exactly that color: `forced-colors: the query does not match but an author color
+reads rgb(0, 0, 0), not rgb(1, 2, 3)`. It is compared with the color asked for and never
+  with a palette color, which is the engine's to choose. Each declaration is the element's
+  own and `!important`, set through the CSSOM, so no rule of the page's outranks it and no
+  Content Security Policy refuses it; the element is fixed, hidden, and removed in the same
+  evaluation, whatever the read did.
+
+The element is in the page for a moment, which a page's own `MutationObserver` could see. So
+the palette is probed only once the rendering's detectors and digest have been read, and
+before any `--prove` plant, and a fault there discards what was read: the rendering was never
+in the mode. The late-script load opens a second context, so its page is asked both again:
+the media query once it has settled, and the palette once its shift record and its CSP
+findings are read, before its plant. A disagreement there is that load's fault,
+`late_shift: forced-colors ...`. Both are asked through the driver's own evaluation, which
+runs with the page's scripts off as well. A run of `none` alone claims nothing about the
+axis, and its pages are asked nothing more than they always were.
+
+**Which engines honor it.** Measured in the pinned builds, every column with scripts on and
+off:
+
+| Engine   | `(forced-colors: active)` matches | An author color is replaced | The paint changes | An `active` rendering |
+| -------- | --------------------------------- | --------------------------- | ----------------- | --------------------- |
+| Chromium | yes                               | yes                         | yes               | measured              |
+| Firefox  | yes                               | yes                         | yes               | measured              |
+| WebKit   | yes                               | no                          | no                | refused, exit `2`     |
+
+All three match the media query, so a stylesheet's `@media (forced-colors: active)` rules apply
+in each. WebKit stops there: it has no forced colors of its own, so an author color computes
+to itself and a page of author colors is drawn in those same colors, byte for byte, with the
+emulation on. Its `active` rendering was never in the mode, and the palette half of the guard
+refuses it. So with the pinned builds a forced-colors run names `--engines chromium firefox`;
+a run that leaves WebKit in exits `2`, with every `active` WebKit rendering an instrument
+fault and its `none` renderings measured as ever. No engine is special-cased for this: the
+guard asks every engine the same two things, and the live suite pins each column, so a build
+that changes one fails there, and a WebKit that learns to force a palette starts passing.
+
+The two emulated palettes differ. Chromium's follows `--modes`: black text on a white ground
+in `light`, white on black in `dark`. Firefox's is the same in both modes. So in Chromium the
+two modes are two forced renderings, and in Firefox they are one palette over the layout each
+mode's own rules give.
+
+**What an active rendering is.** In every other way it is a rendering like any other: every
+detector runs on it, `--prove` plants and catches every fault in it, a state is reached in it,
+Chromium loads it a second time for late shifts, and it is compared across engines, with
+`active` renderings only. Its name carries the axis after its mode,
+`chromium / 1280x800 light forced-colors scripts-on`, and a `none` rendering's name is
+unchanged.
+
+**What it does not measure.** The detectors read layout: overflow, edges, targets, and the
+digest. Forced colors changes paint, which no detector here reads (the "Deliberately not
+measured" paragraph under "What makes a zero mean something"). So a clean `active` rendering
+says the layout held with the mode's rules applied. It does not say that text, a focus ring,
+an SVG fill, or a control is still visible in the forced palette: that is for a person to judge
+from the rendering's picture, which `--screenshots` keeps beside the `none` rendering's own
+(see "Screenshots").
+
+## Screenshots
+
+`--screenshots` keeps a picture of every rendering the run measured. The detectors read
+layout, and two of the things this tool renders are judged by eye: whether content vanished
+into its ground in a forced palette, and whether an edge went soft or broke at a zoom level.
+So the tool takes the pictures itself, of exactly the renderings it measured, instead of
+leaving them to a second run that might not render the same thing. It is off by default, and
+a run without it behaves and writes exactly as it always did.
+
+**What is taken.** One full-page PNG per rendering whose page load was measured, through the
+engine's own screenshot, in the rendering's own context: its viewport, color scheme, forced-colors value,
+pixel density, scripting, and state. A zoomed rendering's picture is therefore in device
+pixels: a 640x400 rendering at 200% is 1280 pixels wide, as the zoomed window is, and one at
+400% is four times its CSS width. Full-page means the whole document, not the first screen.
+
+**When.** After the rendering's detectors and digest have been read and after the
+forced-colors palette probe, and before any `--prove` plant. So a picture can neither perturb
+a measurement nor show a planted fault, and a proved run's pictures are the pictures an
+unproved run takes. Only the page load is pictured: the late-script load is the same page in
+a second context, and takes none.
+
+**Which renderings.** Every rendering whose page load was measured, and no other. A rendering
+refused before its picture, by a read-back that disagreed, a page that never settled, or a
+state never reached, has none: a picture of a state nobody asked for would be taken for the
+one asked for. That includes an `active` rendering in an engine that forces no palette. A
+rendering whose page load was measured and whose late-script load then faulted keeps its
+picture, since the load it shows was measured.
+
+**Where.** A `screenshots` folder inside the run folder, one file per rendering. The file
+name is the rendering's name made safe for any file system: its fields joined by a double
+underscore, the five every rendering has first (engine, page, size, mode, scripting), then
+the ones a rendering may add, each saying what it is (`z150` for a zoom level,
+`forced-colors`, `state-` and the state's name). A lowercase letter, a digit, a dot, and a
+hyphen are written as themselves, and every other character as its UTF-8 bytes in hex behind
+an underscore, the way a URL writes them behind a percent sign:
+
+| Rendering                                                                           | Its picture                                                                                             |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `chromium /clean.html 1280x800 light scripts-on`                                    | `chromium___2fclean.html__1280x800__light__scripts-on.png`                                              |
+| `firefox / 853x533 @150% dark scripts-off`                                          | `firefox___2f__853x533__dark__scripts-off__z150.png`                                                    |
+| `chromium /popover.html?from=state [opened] 390x844 light forced-colors scripts-on` | `chromium___2fpopover.html_3ffrom_3dstate__390x844__light__scripts-on__forced-colors__state-opened.png` |
+
+So a name holds no slash, colon, percent sign, or space, nothing a shell needs quoted, and no
+uppercase letter, since Windows and macOS fold case. It belongs to one rendering alone, and a
+`none` rendering sorts beside its `active` twin, which is the pair an eye compares. A name
+longer than 200 characters is cut and closed with a digest of the whole of it.
+
+**A page too big for one file is taken in tiles.** An engine refuses a picture past a limit of
+its own: the pinned Firefox refuses one past 32,767 device pixels on a side, which a long page
+at 400% passes. So a page past one tile either way is taken as consecutive clips, row by row,
+the same way in every engine, a tile being at most 16,384 device pixels a side; each pinned
+engine took a 16,384-pixel clip whole. The page's size is its scroll width and height times its
+pixel density, read back from the page just before the picture. A page's script can set its own
+density, so one that is not what the rendering's context was opened with (1, or the zoom's
+factor) is that rendering's instrument fault, `the screenshot could not be taken: the page reads
+density 0.004, its rendering asks for 1`, and no picture is taken. Each boundary between two
+tiles falls on a whole device pixel, so no row is painted twice or skipped: at a density of 1.5
+a tile is 10,922 CSS pixels, 16,383 device ones, and at 1.25 a tile is 13,104, so a page 13,105
+CSS pixels tall is two tiles though its 16,381.25 device pixels are within the limit. Only the
+page's own far edge can fall inside a device pixel, and each engine rounds it as it does in a
+picture of the whole page (measured: Chromium and WebKit up, Firefox down). A page that fits one
+tile is one picture, taken and named as ever. A tiled picture's first file has the rendering's
+name, and each one after it a field more, its number from 2, written with three digits at least
+so the files sort in order:
+
+| Rendering                                           | Its tiles                                                                                                                              |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `firefox /long.html 320x200 @400% light scripts-on` | `firefox___2flong.html__320x200__light__scripts-on__z400.png`, `firefox___2flong.html__320x200__light__scripts-on__z400__tile-002.png` |
+
+No rendering's own name ends with such a field, and no whole name, tiled or not, closes as a
+cut one does, so a tile's file is never another picture's.
+
+The tiles cover the page's scroll size, `scrollWidth` by `scrollHeight` of the document
+element, as the page reads it just before the picture, and nothing else: Playwright sizes a
+whole-page picture by its own measure of the page, and content it would capture past that box
+is in no tile. A page that fits one tile is asked for the whole page, as ever, so this holds
+only for a tiled picture.
+
+**The record.** `report.md`'s facts say ``- Screenshots: one full-page picture of each rendering
+whose page load was measured, in `screenshots/` beside this report``, only when the option is
+on, and when some pictures were tiled, closes with how many: `; 2 of them, each past one tile of
+at most 16384 device pixels a side, in tiles`. `report.json` records each rendering's
+`screenshot`: its picture's path relative to the run folder, with forward slashes, the first
+tile's for a tiled one, or `null` when the run took none or this rendering was refused; and its
+`screenshot_files`: every file of the picture, in order, the first being `screenshot`, one for a
+picture that fits and one per tile for one that does not, empty when there is none. Its facts
+record `screenshots`, `true` or `false`.
+
+**A picture that fails is a fault.** A screenshot the engine cannot take within `--timeout`,
+or that cannot be written, is an instrument fault for that rendering, exit `2`:
+`the screenshot could not be taken: ...` or `the screenshot could not be written: ...`, and so
+is a page whose size cannot be read: `the screenshot could not be taken: the page's size could
+not be read: ...`. A tiled picture's tiles share the one `--timeout`, each engine call given
+what is left of it, so a picture's step in the rendering's bound covers it however many tiles
+it has; tiles that run past it are the fault `the screenshot could not be taken: its 4 tiles
+took longer than 30s`, never a watchdog overrun. The rendering is discarded, never reported as measured with a picture
+missing. Each file is written under a temporary name beside it, its own behind a dot, and moved
+into place in one step, so a reader never finds half a picture; a tiled picture's tiles are
+all taken before any is written, and a write that fails removes those already written, so a
+picture that faults leaves no file at all.
+The folder fills as the run goes and the reports are written at its end, so a run that dies part
+way through can leave a `screenshots/` folder with no report beside it.
+
+**What it costs.** Time, one engine screenshot per rendering, and disk. A zoomed picture is
+no wider than the plain one, since the window narrows as the density rises, but the page
+reflows into that narrower window and grows taller, so the picture does. Measured in the
+pinned builds: a sample page that fits its window is roughly 25 to 45 KB at 100% and 95 to
+180 KB at 400%; a long page of text and images, about 3,600 CSS pixels tall at 1280 wide, was
+roughly 0.7 to 0.9 MB at 100% and 2.1 to 2.6 MB at 400%, where it is nearly 20,000 device
+pixels tall, two tiles. So a whole pass of a site with every axis on can run to hundreds of megabytes: keep
+`--screenshots` for the narrowed runs the pictures are wanted from. The pictures are never
+read back by the tool, and nothing compares them: a pixel comparison across engines would
+find every glyph different.
+
 ## The detectors
 
-| Detector          | Fires when                                                                                                                                                                                                                                                                                                                                                            |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `page_overflow`   | the document is wider than the viewport (`scrollWidth > clientWidth`).                                                                                                                                                                                                                                                                                                |
-| `past_right_edge` | a displayed element's right edge is past the viewport, with nothing between it and `<body>` that scrolls or clips it sideways. A carousel's off-screen slides are inside a scroller and do not count; `<body>` and `<html>` clipping does _not_ excuse an element, since clipped content is content nobody can reach. Only the outermost offending element is listed. |
-| `hidden_rendered` | an element carrying `hidden` is still visibly rendered (it has a box and is not `visibility: hidden`), usually because a class rule's `display` beat the `[hidden]` rule. Exempt: `hidden="until-found"`, and a layout-shift reserve, a script-revealed element deliberately held as `visibility: hidden` so its space is kept.                                       |
-| `small_target`    | a link, button, form control, `summary`, button or link role or focusable element is under 24px on either side (WCAG 2.5.8). Exempt: `display: inline` (a link inside a sentence), a 1px visually-hidden box, `:disabled`, and anything `inert`.                                                                                                                      |
-| `console_error`   | the page logs a console error. Chromium and WebKit log one for every 404 response, so a page with no file, served with `not_found`, is excused the line for its own document's 404, and only that one.                                                                                                                                                                |
-| `page_error`      | a script throws an exception nothing catches.                                                                                                                                                                                                                                                                                                                         |
-| `http_error`      | a response has status 400 or above, or a request fails outright (a reset connection is one). A page with no file, served with `not_found`, is excused its own document's 404 and nothing else (see "A page with no file").                                                                                                                                            |
-| `csp_violation`   | the page's Content Security Policy refused something: one finding per distinct refusal, `style-src-attr blocked inline on /404.html`. With `--require-csp`, also a page as it loads whose markup declares no policy. `not measured` with scripts off; see "Content Security Policy violations".                                                                       |
-| `late_shift`      | the page moves after its first paint once its scripts run: a session window of layout shifts scoring above the threshold, in its own load with the scripts held (see "The late-script load"). Chromium only; elsewhere `not measured`, and `n/a` with scripts off and in a state.                                                                                     |
+| Detector          | Fires when                                                                                                                                                                                                                                                                                                                                                                     |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `page_overflow`   | the document is wider than the viewport (`scrollWidth > clientWidth`).                                                                                                                                                                                                                                                                                                         |
+| `past_right_edge` | a displayed element's right edge is past the viewport, with nothing between it and `<body>` that scrolls or clips it sideways. A carousel's off-screen slides are inside a scroller and do not count; `<body>` and `<html>` clipping does _not_ excuse an element, since clipped content is content nobody can reach. Only the outermost offending element is listed.          |
+| `hidden_rendered` | an element carrying `hidden` is still visibly rendered (it has a box and is not `visibility: hidden`), usually because a class rule's `display` beat the `[hidden]` rule. Exempt: `hidden="until-found"`, and a layout-shift reserve, a script-revealed element deliberately held as `visibility: hidden` so its space is kept.                                                |
+| `small_target`    | a link, button, form control, `summary`, button or link role or focusable element is under 24px on either side (WCAG 2.5.8). Exempt: `display: inline` (a link inside a sentence), a 1px visually-hidden box, `:disabled`, and anything `inert`. A tap overlay anchored to the target counts toward its size (see "A tap overlay"), and the size reported is the one measured. |
+| `console_error`   | the page logs a console error. Chromium and WebKit log one for every 404 response, so a page with no file, served with `not_found`, is excused the line for its own document's 404, and only that one.                                                                                                                                                                         |
+| `page_error`      | a script throws an exception nothing catches.                                                                                                                                                                                                                                                                                                                                  |
+| `http_error`      | a response has status 400 or above, or a request fails outright (a reset connection is one). A page with no file, served with `not_found`, is excused its own document's 404 and nothing else (see "A page with no file").                                                                                                                                                     |
+| `csp_violation`   | the page's Content Security Policy refused something: one finding per distinct refusal, `style-src-attr blocked inline on /404.html`. With `--require-csp`, also a page as it loads whose markup declares no policy. `not measured` with scripts off; see "Content Security Policy violations".                                                                                |
+| `late_shift`      | the page moves after its first paint once its scripts run: a session window of layout shifts scoring above the threshold, in its own load with the scripts held (see "The late-script load"). Chromium only; elsewhere `not measured`, and `n/a` with scripts off and in a state.                                                                                              |
+
+**A tap overlay.** A target drawn smaller than 24px can still be one anyone can tap, when its
+`::before` or `::after` is laid over it as an invisible box that takes its taps. `small_target`
+measures a target, on each side, at the larger of its own box and such an overlay's, and reports
+that size. An overlay counts only when it is generated (`content` is not `none`), displayed and
+`visibility: visible`, takes pointer events, is `position: absolute`, and is placed against the
+target itself, which is so only when the target's own `position` is not `static`. An overlay
+placed against anything else, an ancestor or the viewport, does not count. Its size is the
+`width` and `height` the engine resolves for the generated box, in px; a value that is not a px
+length is not read, and neither is a transform. A 1px visually-hidden target stays exempt
+whatever is laid over it, and the `small_target` plant forces `position: static`, so a page that
+lays an overlay over every button cannot un-plant it.
 
 **Inside shadow trees.** A selector query on the document never crosses into a shadow root, so
 `past_right_edge`, `hidden_rendered` and `small_target`, the layout signature the settle polls
@@ -371,7 +798,7 @@ Each guard below either stops a rendering (exit `2`) or proves a detector can fi
 
 | Guard                                          | How                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Every emulated state is read back              | Before measuring, the page reports its own viewport size, `clientWidth`, `(scripting: none)`, `prefers-color-scheme`, `orientation` and `prefers-reduced-motion`. Any disagreement with what was asked for is an instrument fault, and that rendering is not measured.                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Every emulated state is read back              | Before measuring, the page reports its own viewport size, `clientWidth`, `(scripting: none)`, `prefers-color-scheme`, `orientation` and `prefers-reduced-motion`, a zoomed rendering its pixel density as well (see "Zoom"), and, in a run that renders forced colors, `(forced-colors: active)` (see "Forced colors"). Any disagreement with what was asked for is an instrument fault, and that rendering is not measured. In such a run the forced palette is read back too, as the color a transient element computes to, once the detectors have been read: a disagreement discards the rendering.                                                                                             |
 | Scripts off is the engine's switch             | Scripting is turned off on the browser context, never with a CSP, and the read-back above confirms the page's own `(scripting: none)` matches.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | No classic scrollbar                           | Firefox launches with overlay scrollbars, and the read-back refuses any rendering whose `clientWidth` is narrower than its viewport.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | The page has settled                           | After `load`, every animation still running on the document's timeline, in the document or in any open shadow root, is brought to rest before each poll (finished if it ends, paused at an iteration start if it never does), and the layout, every box in the document and in any open shadow root, is polled until it holds still for a second. A page still moving when `--timeout` runs out is refused, not measured mid-change. See "Stilling motion".                                                                                                                                                                                                                                         |
@@ -380,18 +807,24 @@ Each guard below either stops a rendering (exit `2`) or proves a detector can fi
 | A late shift needs a first paint               | A page that neither painted before its scripts ran nor has a held script blocking its rendering cannot tell a late shift from none, and is refused. So is a page whose fonts never finished, since the release would have been cut short and a later swap charged to its scripts, and so is one whose engine does not report layout shifts, whatever the engine claims to be.                                                                                                                                                                                                                                                                                                                       |
 | A state is reached, or refused                 | A state's detectors read the page only after every action has completed and the page has settled again. An action that does not complete within `--timeout` is an instrument fault (`2`) naming the state and the action, never a page measured as it loaded under the state's name.                                                                                                                                                                                                                                                                                                                                                                                                                |
 | The CSP collector speaks only for its listener | A violation the collector is sent in any shape but the one its listener sends is an instrument fault (`2`) naming the rendering, never a finding: the page can call the binding itself.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| The page measured is the page landed on        | A page whose script hands the browser on is measured where it lands, by both loads, once the document shown is the arrived one; the late-script load holds the arrived page's scripts and marks its release there, never in a document whose scripts ran unheld. One hand-off is followed, and a second is an instrument fault naming every address. See "A page that hands the browser on by script".                                                                                                                                                                                                                                                                                              |
 | The tree measured is the tree named            | `--serve` goes through `loopback_site`, which confirms every page's bytes against disk before anything renders, a state's page among them. With `not_found`, a page with no file is confirmed instead to answer 404 with exactly the not-found file's bytes. A page that is a meta refresh is measured at its destination only when `redirects` declares it, and that destination is confirmed the same way.                                                                                                                                                                                                                                                                                        |
-| Nothing hangs                                  | Playwright's `evaluate` and every `close` take no timeout, so each rendering and each browser close runs inside a watchdog's bound (one `--timeout` for each step of both loads, plus a margin, for a rendering; a state's rendering adds one for each action and for its second settle, and a `wait_ms` its own length). An overrun ends the whole run with exit `2`, naming the step, rather than stalling with no result at all.                                                                                                                                                                                                                                                                 |
+| Nothing hangs                                  | Playwright's `evaluate` and every `close` take no timeout, so each rendering and each browser close runs inside a watchdog's bound: one `--timeout` per step of both loads, the steps made in each page twice, since a page handed on from is measured again where it lands, plus a margin; a state adds one per action and its second settle, and a `wait_ms` its length, in each page; `--screenshots` one per page for the picture, whose tiles share it, so a slow one is its own fault. An overrun ends the run with exit `2`, naming the step, rather than stalling.                                                                                                                          |
 
 **Deliberately not measured:** resize behavior. Viewport emulation sets the size before the page
 loads and never dispatches a `resize` event, so a resize detector built on it would pass
 vacuously. Composited paint, glyph rasterization and a real phone's browser bars are also out of
 reach of a headless engine; those need a person on a real device.
 
-**Emulation is the same in every engine:** a plain viewport size, without the mobile flag.
-Firefox has no mobile emulation, and using it in two engines but not the third would make the
-cross-engine comparison compare two different things. A page that declares
-`width=device-width` gets a layout viewport of the width asked for either way.
+**Emulation is the same in every engine:** a plain viewport size at a pixel density of 1,
+without the mobile flag. Firefox has no mobile emulation, and using it in two engines but not
+the third would make the cross-engine comparison compare two different things. A page that
+declares `width=device-width` gets a layout viewport of the width asked for either way. A
+zoomed rendering is the one deliberate exception to density 1: its density is its zoom factor,
+the same in every engine and read back in each (see "Zoom"). Forced colors is asked of every
+engine the same way and read back in each, the forced palette included, and an engine that
+does not force one is refused its `active` renderings, as the pinned WebKit is (see "Forced
+colors").
 
 ## Stilling motion
 
@@ -516,7 +949,8 @@ is still measured at its first pause. Nothing detects that case.
 
 Every rendering records a digest of every element under `<body>`: whether it is displayed, its box,
 and its computed font size, keyed by its path from `<body>`. Each engine's digest is compared with
-the reference engine's (the first `--engines` value) for the same page, size, mode and scripting.
+the reference engine's (the first `--engines` value) for the same page, size, zoom level, mode,
+scripting, and forced-colors value.
 Two noise classes are dropped, both measured in the Firefox pass:
 
 - a font size differing by less than 0.1px, which is a user-agent font rounding invisibly;
@@ -641,6 +1075,16 @@ refusing a profile's files (`chromium: the context could not be prepared: <first
 Each launch is slower than a context: a rendering takes two, and its watchdog bound grows by as
 much. Closing a persistent context closes its browser, inside that bound.
 
+**No page's service worker runs, in any context.** Every context the pass opens, persistent or
+not, is opened with Playwright's `service_workers="block"`: a context's routes cannot see a
+worker's requests, so a page's worker could fetch what the measurement never met. Blocking does
+not stop an extension's own worker, so the Chromium confirmation above still holds. Measured with
+the fixture extension in Chromium 153.0.8010.12 under Playwright 1.63, in a persistent context
+with the extension loaded: with `block`, the extension's `chrome-extension://<id>/worker.js` was
+running at launch exactly as with `allow`, and a loopback page's `register("/sw.js")` resolved
+without the script ever being fetched, so the context listed the extension's worker alone, where
+`allow` listed the page's worker beside it.
+
 **The egress guard.** `--loopback-only`, implied by an extension, fails the requests an engine
 makes off the served origin, `127.0.0.1` at the port the pages are served on, the extension's
 own included. Off 127.0.0.1 that holds in every engine; to another port on it, in Chromium and
@@ -713,11 +1157,11 @@ by its manifest's name and version, with the gecko id for Firefox (`extensions`)
 
 ## Exit codes
 
-| Code | Meaning                                                                                                                                                                                                                                                                                                                          |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0`  | Every rendering measured, every detector silent (and, with `--prove`, every plant caught).                                                                                                                                                                                                                                       |
-| `1`  | A detector found something, or missed a fault planted for it.                                                                                                                                                                                                                                                                    |
-| `2`  | The run could not measure honestly: the targets file, a missing engine build or Playwright, a page the server does not hold, a meta-refresh page `redirects` does not declare or a declared one that cannot be followed, a state whose action did not complete, or any rendering refused by a guard above. A `2` outranks a `1`. |
+| Code | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`  | Every rendering measured, every detector silent (and, with `--prove`, every plant caught).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `1`  | A detector found something, or missed a fault planted for it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `2`  | The run could not measure honestly: the targets file, a missing engine build or Playwright, a page the server does not hold, a meta-refresh page `redirects` does not declare or a declared one that cannot be followed, a `--zoom` level above 100 with no `zoom_base` viewport to render it from or one it leaves no pixels of, a state whose action did not complete, a page whose script handed the browser on more than once, or any rendering refused by a guard above, one whose page does not read the `--forced-colors` value asked for back, or whose engine forces no palette for `active`, among them, or, with `--screenshots`, a rendering whose picture could not be taken or written. A `2` outranks a `1`. |
 
 ## What it writes
 
@@ -727,29 +1171,52 @@ ignores):
 
 - `report.md`, for reading: the verdict, the facts (commit, served tree, engine versions,
   whether `--require-csp` was on, whether off-loopback requests were refused and each engine's
-  extension, and each redirect followed, as
-  ``- Redirects followed: `/archive/` to `/archive/2026/` ``), a detector-by-engine table, each
-  finding once with the renderings it recurred in, any instrument faults, the proof table with
-  `--prove`, the late-script shifts summarized per engine (how many renderings were measured, how
-  many moved above the threshold, the largest score and where), and the cross-engine differences
-  grouped by page, engine and axis. When some rendering's settle stilled motion or left some
-  running, a Motion section lists each such page: how many of its renderings, how many animations
-  were finished, how many paused, and how many were still running when the settle ended, naming
-  those renderings. The late-script load's settle has a part of its own below the page load's,
-  counted apart. A rendering of a state is named with its state after its page,
+  extension, each redirect followed, as
+  ``- Redirects followed: `/archive/` to `/archive/2026/` ``, each hand-off a page's script made
+  and the run followed, as ``- Hand-offs followed: `/start` to `/index.html?from=start` ``, each
+  page measured asking for less motion, as
+  ``- Reduced motion asked for: `/?panel=1`; every other page with no preference``, and, when a
+  level above 100 ran, the zoom levels, as `- Zoom levels: 100%, 150%, 200%, 400%`, and, when
+  `active` ran, the forced-colors values, as `- Forced colors: none, active`, and, with
+  `--screenshots`, where the pictures are), a detector-by-engine table, each finding once with
+  the renderings it recurred in, any instrument faults, the proof table with `--prove`, the
+  late-script shifts summarized per engine (how many renderings were measured, how many moved
+  above the threshold, the largest score and where), and the cross-engine differences grouped by
+  page, engine and axis. When some rendering's settle stilled motion or left some running, a
+  Motion section lists each such page: how many of its renderings, how many animations were
+  finished, how many paused, and how many were still running when the settle ended, naming those
+  renderings. The late-script load's settle has a part of its own below the page load's, counted
+  apart. A rendering of a state is named with its state after its page,
   `chromium / [after-start] 390x844 light scripts-on`, and a state's cross-engine differences are
   a row of their own, `/ [after-start]`, beside its page's. The Motion section counts a state's
-  renderings under its page.
+  renderings under its page. A zoomed rendering is named with its level after its size,
+  `chromium / 853x533 @150% light scripts-on`, and its cross-engine differences count in its
+  page's row. A rendering in forced colors is named for it after its mode,
+  `chromium / 1280x800 light forced-colors scripts-on`, and its differences count in its page's
+  row as well.
 - `report.json`, everything: every rendering's faults, findings and verdicts, its late-script
   score with every session window and what moved in it, the motion its settle finished, paused
   and left running (and, as `late_motion`, what the late-script load's settle did), and every
   cross-engine difference. Its facts record `require_csp`; `loopback_only`; `extensions`, one
   `{"engine", "name", "version", "gecko_id"}` object per engine with an extension (`gecko_id`
   null for Chromium); and `redirects`: one `{"page", "destination"}` object per redirect
-  followed, empty when none was. Each rendering, and each cross-engine comparison, records its
-  `state`: the state's name, or `null` for a page as it loads. A scripts-off rendering has no
-  `csp_violation` key in its findings, as a clean one has none; `report.md`'s detector table is
-  where `not measured` is stated.
+  followed, empty when none was; `zoom`, the levels rendered, `[100]` for a plain run; and
+  `forced_colors`, the values rendered, `["none"]` for a run without the axis. Each rendering,
+  and each cross-engine comparison, records its `state`: the state's name, or `null` for a page
+  as it loads; and its `zoom`, its level in percent, beside the `width` and `height` it was
+  rendered at, which for a level above 100 are the zoomed ones; and its `forced_colors`,
+  `"none"` or `"active"`. Each rendering records its `reduced_motion` too: `"reduce"` for a page
+  the targets file lists under `reduced_motion`, else `"no-preference"`. A scripts-off rendering
+  has no `csp_violation` key in its findings, as a clean one has none; `report.md`'s detector
+  table is where `not measured` is stated. Its facts also record `screenshots`, whether the run
+  kept pictures, and each rendering its `screenshot`: the picture's path relative to the run
+  folder, its first tile's for a tiled one, or `null` when none was taken; its
+  `screenshot_files`, every file of the picture in order, empty for none; and its `arrived`: the
+  address its page's script handed the browser on to, measured in its place, or `null`.
+- `screenshots/`, with `--screenshots` only: one full-page PNG of each rendering whose page load
+  was measured, named for it, or its tiles for a page past one (see "Screenshots"). A run without
+  the option writes no such folder. It is written as the run goes, and the two reports only at
+  its end, so a run that dies part way through can leave the folder with no report beside it.
 
 Text a page chooses, such as an element's id, a console message, or a URL it failed to load or
 its policy refused, reaches `report.md` written so that it cannot break the line or the table it
@@ -773,7 +1240,9 @@ than an error: no repository holds that folder. The commit recorded here describ
 that holds the served folder, if any, not necessarily the commit the site was built from.
 
 Never commit a report. It holds local URLs and the `--serve` folder as given, a local path, which
-names your machine's layout when typed as an absolute one, and it is regenerated in minutes.
+names your machine's layout when typed as an absolute one, and it is regenerated in minutes. Its
+pictures are no different: they show the served pages whole, and a run that kept them is many
+megabytes.
 
 ## Installing the engines
 
@@ -812,11 +1281,18 @@ the install and the run, or pass `--browsers` to the run.
 ## Privacy
 
 Every engine runs with a throwaway profile, so no browser's own profile store is read. Firefox
-needs one step more. It reads its per-user data folder at startup even when handed a profile,
-and on macOS that folder is the user's real Firefox profile store. So the tool launches Firefox
-with `MOZ_APP_DATA` and `MOZ_LOCAL_APP_DATA` pointed into the run's scratch folder. Where that
-real folder cannot be read, as under a sandbox that denies it, Firefox would otherwise fail to
-start with "Could not find profile folder".
+needs one step more. It finds its home, its per-user data folders and its temporary folder for
+itself at startup, even when handed a profile, and on macOS those are the user's real ones: the
+Firefox profile store, and a staged Firefox update that one launch redirecting only the data
+folders found there and started the updater for. So the tool launches Firefox with all four
+(`CFFIXED_USER_HOME`, `MOZ_APP_DATA`, `MOZ_LOCAL_APP_DATA` and `TMPDIR`) pointed into one folder
+in the run's scratch folder, through the shared `gecko_home` (`src/pass_firefox_home.py`), and
+with the `MOZ_*`, `NSPR_LOG_*`, `XRE_*` and `SSLKEYLOGFILE` it would inherit dropped, so no
+switch, log, profile or key log of the caller's reaches it. Where the real profile folder cannot
+be read, as under a sandbox that denies it, Firefox would otherwise fail to start with "Could
+not find profile folder". macOS locks folders it makes in a redirected home against a plain
+removal, so the run removes that folder through `gecko_home`'s own removal once the driver has
+stopped, before the scratch folder goes.
 
 A run with an extension is no exception: each persistent context's profile is a fresh folder made
 under the run's scratch folder, removed once its context closes, and never a browser's own profile.
@@ -826,6 +1302,13 @@ request an extension or a page makes off the served origin leaves the browser in
 Firefox, by any channel listed under "The egress guard" above, another port on loopback included; in
 WebKit its page's requests to another host do not, while a request to another loopback port and its
 WebRTC's UDP still can.
+
+Screenshots (`--screenshots`) are pictures of the served pages, so they hold whatever those
+pages show. They are written into the run folder and nowhere else, which by default is under
+the gitignored `browser_pass_runs`; with `--out` they go where it says, and keeping that
+folder out of a repository is then the caller's to see to. The tool never reads a picture
+back, sends none anywhere, and takes none of anything but the page it is measuring: the
+engine's own screenshot of its own page, never the screen.
 
 ## Tests
 
@@ -856,17 +1339,34 @@ The extension suite needs Chromium's full build as well, and its Firefox test ru
 
 The suites, by what they cover:
 
-- **Pure suites** cover the targets file, the verdicts (the late-shift scoring among them), the
-  digest, the motion record and its tally, the report and the CLI. The CLI is driven through a
+- **Pure suites** cover the targets file, the matrix it expands to (`test_pass_matrix.py`), the
+  verdicts (the late-shift scoring among them), the digest, the motion record and its tally, the
+  report, the two entries its JSON record repeats (`test_pass_records.py`) and the CLI, whose axis
+  options and the `--timeout` and `--zoom` parsers `test_pass_args.py` pins on their own. The CLI
+  is driven through a
   fake engine that returns scripted results (`tests/_cli_fixtures.py`), and the settle's
   stilling through a page that answers the probe with scripted records. `test_pass_probe.py`
-  pins the probe's source as the driver composes it from its three files. `test_pass_inert.py`
+  pins the probe's source as the driver composes it from its four files. `test_pass_inert.py`
   drives the late-script load's settle through a scripted DevTools session
   (`tests/_inert_fixtures.py`).
 - **States**: `test_pass_targets_states.py` covers the `[[state]]` tables and each refusal;
   `test_pass_states.py` the step runner over a fake page; `test_pass_engine_states.py` the
   engine's order, through scripted probes. `test_pass_states_live.py` reaches a state in all
   three engines on `samples/site/popover.html`.
+- **Zoom**: `test_pass_zoom.py` covers the arithmetic, the `zoom_base` key and its refusals, the
+  read-back guard over a stand-in page and the report; `test_pass_cli_zoom.py` drives the CLI;
+  and `test_pass_zoom_live.py` zooms a 1280x800 window in all three engines at 150%, 200% and
+  400%, with every plant caught, and refuses a context whose density is not its level's.
+- **Forced colors**: `test_pass_forced_colors.py` covers the two values, the matrix with the axis
+  and both halves of the read-back guard; `test_pass_forced_colors_engine.py` the engine's
+  wiring; `test_pass_cli_forced_colors.py` the CLI; and `test_pass_forced_colors_live.py`
+  emulates it in all three engines, where Chromium and Firefox replace a page's colors and
+  WebKit does not, so its `active` renderings are refused.
+- **Screenshots**: `test_pass_screenshots.py` covers a picture's name, its taking and the
+  report's line; `test_pass_screenshot_tiles.py` the tiles of a page too tall for one picture;
+  `test_pass_screenshots_engine.py` the order a picture is taken in; `test_pass_cli_screenshots.py`
+  the CLI; and `test_pass_screenshots_live.py` takes them in all three engines, at each zoom
+  level, in a state, in forced colors, and in tiles.
 - **The CSP detector**: `test_pass_csp.py` drives the wiring through a browser stand-in
   (`tests/_csp_fixtures.py`), and `test_pass_csp_live.py` shows the same in all three engines on
   `samples/site/csp.html`.
@@ -888,6 +1388,11 @@ The suites, by what they cover:
 - **A page that is a meta refresh**: `test_pass_redirects.py`, `test_pass_cli_redirects.py` and
   the live `test_pass_redirects_live.py`, which runs the whole CLI in real Chromium over a
   scratch site whose `/archive/` is a year-archive stub.
+- **A page that hands the browser on by script**: `test_pass_hand_off.py` and
+  `test_pass_hand_off_loads.py` cover, through stand-ins for the browser, which requests open a
+  document, the one hop followed and the fault naming every address of a second, and the wait
+  for the arrived page; `test_pass_hand_off_live.py` serves a scratch site whose 404 page hands
+  on, in all three engines, and `test_pass_cli_hand_off_live.py` runs the whole CLI over one.
 - **Page text in the report**: `test_pass_markdown.py` hands the report hostile ids, messages
   and URLs in each place `report.md` shows them, with a property test that a code span stays
   one line, closes only at its own fence and reads back as the text.
@@ -899,8 +1404,9 @@ The suites, by what they cover:
   shadow roots.
 - **What a real engine will not do on demand**: `test_pass_late_load.py` and
   `test_pass_late_faults.py` drive the late-script load's refusals through a scripted page
-  (`tests/_late_fixtures.py`), and `test_pass_engine_launch.py` every launch path through a
-  stand-in for the started Playwright, so a run where the live suites skip still reaches them.
+  (`tests/_late_fixtures.py`), a page whose released script hands the browser on among them,
+  and `test_pass_engine_launch.py` every launch path through a stand-in for the started
+  Playwright, so a run where the live suites skip still reaches them.
 
 The live suites share `tests/_live_fixtures.py`, and `tests/test_live_fixtures.py` checks the
 skip and the opt-in failure on any machine. They share browsers the way the tool does:
@@ -913,10 +1419,11 @@ at once.
 
 ### The in-page probe's own tests
 
-The in-page probe is JavaScript in three files: `src/page_probe.js`, written as a function of the
-other two; `src/page_probe_motion.js`, the stilling both settles run; and
+The in-page probe is JavaScript in four files: `src/page_probe.js`, written as a function of the
+other three; `src/page_probe_motion.js`, the stilling both settles run;
 `src/page_probe_trees.js`, the one walk over the page's elements, each open shadow root's
-included, that every read makes. `src/pass_probe.py` applies the first to the other two, so an
+included, that every read makes; and `src/page_probe_taps.js`, the size `small_target` measures
+a target at. `src/pass_probe.py` applies the first to the other three, so an
 engine receives one function, which the late-script load's DevTools session calls as well. The
 repository's `npm test` runs `tests/test_page_probe_*.mjs` under `node --test` in jsdom, and
 holds the probe's files to 100% lines, branches and functions:
@@ -931,13 +1438,14 @@ the driver polls; `test_page_probe_late.mjs` the late-script load's log, hold, p
 `test_page_probe_motion.mjs`, `test_page_probe_motion_rules.mjs` and
 `test_page_probe_motion_shadow.mjs` which animations each settle stills, what it does to each,
 and where it finds them, over stand-in animations, since jsdom has no Web Animations API; and
-`test_page_probe_layout_shadow.mjs` the page-load reads over shadow trees.
-`page_probe_test_helpers.mjs` loads the probe's three files into jsdom as their own source text
-and applies the first to the other two, as the driver does. jsdom does no layout, so each test
+`test_page_probe_layout_shadow.mjs` the page-load reads over shadow trees; and
+`test_page_probe_layout_overlays.mjs` the tap overlay.
+`page_probe_test_helpers.mjs` loads the probe's four files into jsdom as their own source text
+and applies the first to the other three, as the driver does. jsdom does no layout, so each test
 states the boxes it assumes, while the styles the detectors decide on come from jsdom's own
 cascade. These suites pin the probe's decisions over those numbers; whether an engine reports
 the numbers they assume is the live suites' question.
 
 `samples/` is the hand-verification sample: six small pages, two small scripts, a targets file
-holding one state and a second for the policy page, with `samples/README.md` saying what each
-rendering should report.
+holding one state, a second for the policy page and a third for the zoomed window, with
+`samples/README.md` saying what each rendering should report.

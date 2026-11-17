@@ -10,7 +10,7 @@ the reader's own Firefox keeps on macOS (its profiles and its caches), each foun
 both the home `$HOME` names and the one the account record holds, by its resolved path. A
 fence that silently failed to apply would look like one that holds, so its canaries run
 first, under the same profile file, in a process and in a child it starts, and libSystem's
-`sandbox_check` is asked about the canary from outside; a fence that does not hold FAILS the
+`sandbox_check` is asked about the canary from outside; a fence that does not hold fails the
 module before anything launches. While the run lasts, a watcher lists every process,
 recording the shim's group and Firefox's crash helper by pid and arguments, never by name:
 the reader may be running Firefox.

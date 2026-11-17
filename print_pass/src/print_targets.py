@@ -35,12 +35,12 @@ type ReadKind = Literal["attribute", "property", "text"]
 #: launched with, never through emulation. Spelled here once, for the engine and the judge.
 NATIVE_DARK: Final = "native-dark"
 
-#: How a state's color scheme is set. The FIRST is the default: `native` leaves the
+#: How a state's color scheme is set. The first is the default: `native` leaves the
 #: engine's own setting alone; `light` and `dark` are emulated; `native-dark` asks installed
 #: Chrome for a real dark setting.
 COLOR_SCHEMES: Final = ("native", "light", "dark", NATIVE_DARK)
 
-#: How a state's reduced-motion preference is set. The FIRST, left alone, is the default.
+#: How a state's reduced-motion preference is set. The first, left alone, is the default.
 REDUCED_MOTIONS: Final = ("native", "reduce")
 
 #: Backgrounds printed off (the print dialog's default), on, or both from one load.
@@ -97,8 +97,8 @@ _STATE_KEYS: Final = frozenset(
 )
 
 # Target and state names are joined with `--` into output file names, so a name is runs of
-# lowercase letters and digits joined by ONE dot or hyphen each: a doubled separator would
-# let two target and state pairs name the same file. Matched WHOLE: a `$` anchor would let
+# lowercase letters and digits joined by one dot or hyphen each: a doubled separator would
+# let two target and state pairs name the same file. Matched whole: a `$` anchor would let
 # a trailing newline through.
 _NAME_PATTERN: Final = re.compile(r"[a-z0-9]+(?:[.-][a-z0-9]+)*")
 
@@ -112,9 +112,9 @@ _MIN_PIXELS: Final = 1
 _MIN_MS: Final = 0
 
 # A page is a server path, opening with one `/`. Concatenated onto the origin's url string
-# it cannot move the host; the refusal guards a page ever RESOLVED as a url reference (by
+# it cannot move the host; the refusal guards a page ever resolved as a url reference (by
 # `urljoin`, or a WHATWG parser such as a browser's, which reads `/\` as `//` in an http
-# url), where an opening `//` names ANOTHER host.
+# url), where an opening `//` names another host.
 _PAGE_PREFIX: Final = "/"
 _NETWORK_PATH_PREFIXES: Final = ("//", "/\\")
 
@@ -446,7 +446,7 @@ def _target(value: object, where: str, file_reads: tuple[Read, ...]) -> Target:
         table, where, "read", checks.array_of(_read), ()
     )
     # A read-back is reported by its read's name, so a name used twice across the file's
-    # reads and the target's own would lose a value: refused at the LATER read's path.
+    # reads and the target's own would lose a value: refused at the later read's path.
     _refuse_duplicate_names((file_reads, _FILE_READS), (own, checks.at(where, "read")))
     return Target(
         name=name,

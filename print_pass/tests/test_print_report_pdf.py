@@ -279,7 +279,7 @@ class PrivacyTests(ReadCase):
     def test_a_field_whose_own_name_is_flagged_is_withheld_when_its_value_is(
         self,
     ) -> None:
-        # A login or hostname inside the field's NAME moves every flag on that field to the
+        # A login or hostname inside the field's name moves every flag on that field to the
         # neutral place, which names no field: the printed value must be judged alone.
         cases = (
             ("Title", _short_identity("it")),

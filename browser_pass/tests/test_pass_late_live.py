@@ -31,6 +31,7 @@ from _live_fixtures import (
 )
 
 import loopback_site
+import pass_late_hold
 import pass_late_load
 import pass_probe
 import pass_shift
@@ -70,7 +71,7 @@ body { font-family: Never, serif; }
 <script type="module" src="never-runs.js"></script></body></html>
 """
 
-#: A page that cannot paint until its script runs, and whose text only THEN starts loading a web
+#: A page that cannot paint until its script runs, and whose text only then starts loading a web
 #: face (the script injects the `@font-face` and applies it), so the fetch cannot begin before
 #: the paint. `font-display: swap` makes the face replace the fallback when it lands, which moves
 #: every line that had already been painted.
@@ -147,7 +148,7 @@ def _served_late_load(
 class _HoldTimer:
     """The late-script load's hold, timed alone: from when it starts waiting until it releases.
 
-    Stands in for `pass_late_load._hold_until_painted` and calls straight through to it, so the
+    Stands in for `pass_late_hold.hold_until_painted` and calls straight through to it, so the
     hold is the real one. Only the hold is timed, because only the hold is what its bound
     governs: a hold that waits the bound out takes at least that long on any machine, while the
     engine's launch and the page-load detectors before it take whatever the machine can spare.
@@ -156,14 +157,19 @@ class _HoldTimer:
     def __init__(self) -> None:
         """Nothing timed yet; the real hold is captured now, before anything patches it."""
         self.seconds: list[float] = []
-        self._hold = pass_late_load._hold_until_painted
+        self._hold = pass_late_hold.hold_until_painted
 
     def __call__(
-        self, page: Page, hold: pass_late_load.ScriptHold, *, timeout: float
+        self,
+        page: Page,
+        hold: pass_late_hold.ScriptHold,
+        document: int,
+        *,
+        timeout: float,
     ) -> tuple[list[str], bool, pass_shift.HoldState]:
         """Run the real hold and record how long it took."""
         started = time.monotonic()
-        outcome = self._hold(page, hold, timeout=timeout)
+        outcome = self._hold(page, hold, document, timeout=timeout)
         self.seconds.append(time.monotonic() - started)
         return outcome
 
@@ -202,13 +208,13 @@ class LateShiftTests(unittest.TestCase):
         self,
     ) -> None:
         # No paint can come while a render-blocking script is held, so the hold ends when the
-        # page shows one rather than after the whole bound. Only the HOLD is timed: timing the
+        # page shows one rather than after the whole bound. Only the hold is timed: timing the
         # whole run put the engine's launch under the same bound, so a loaded machine read as a
         # hold that waited. A hold that does wait its bound out cannot come in under it, on a
         # machine of any speed.
         timeout = 10.0
         hold = _HoldTimer()
-        with mock.patch.object(pass_late_load, "_hold_until_painted", hold):
+        with mock.patch.object(pass_late_hold, "hold_until_painted", hold):
             result = _ENGINES.render(
                 Rendering("chromium", "/blocked.html", 390, 844, "light", "on"),
                 _SITE.base_url,
@@ -223,14 +229,14 @@ class LateShiftTests(unittest.TestCase):
     def test_a_face_swapping_in_after_a_blocked_paint_is_not_the_scripts_doing(
         self,
     ) -> None:
-        # THE REGRESSION THIS WINDOW EXISTS FOR, measured end to end. The page's own script
+        # The regression this window exists for, measured end to end. The page's own script
         # blocks the first paint, so the hold releases at once and the release is before any
         # paint, which is precisely where the fonts half of the hold would stop protecting
         # were counting to start at the release.
         # The face arrives after the paint and moves three painted lines; none of it is the
         # script's doing, and the score must be zero rather than a finding.
         #
-        # MEASURED rather than refused is half the assertion: a page whose presentable moment
+        # Measured rather than refused is half the assertion: a page whose presentable moment
         # the probe failed to record is now refused, so reading a real zero here is also the
         # proof that `paint, then document.fonts.ready` was observed on a page that could not
         # paint until its script ran.

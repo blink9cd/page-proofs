@@ -27,6 +27,7 @@ sys.path.insert(0, str(TOOL_DIR))
 
 import browser_pass  # noqa: E402 - the CLI, via the insert above
 import pass_facts  # noqa: E402 - the tool's private src/, put on sys.path by the CLI's bootstrap
+import pass_screenshots  # noqa: E402 - the tool's private src/, put on sys.path by the CLI's bootstrap
 import pass_shift  # noqa: E402 - the tool's private src/, put on sys.path by the CLI's bootstrap
 import pass_targets  # noqa: E402 - the tool's private src/, put on sys.path by the CLI's bootstrap
 from pass_digest import Box  # noqa: E402 - the tool's private src/
@@ -65,6 +66,20 @@ class EngineFailure(RuntimeError):
     """The fake engine's launch failure."""
 
 
+class _PicturePage:
+    """Stands in for a page a picture is taken of: one window big, every picture the same."""
+
+    def evaluate(self, expression: str) -> object:
+        """The page's size: a laptop window at a density of 1, which fits one picture."""
+        return [1280, 800, 1]
+
+    def screenshot(
+        self, *, timeout: float, full_page: bool, clip: object = None
+    ) -> bytes:
+        """A stand-in picture, whatever was asked."""
+        return b"a stand-in picture"
+
+
 @dataclass
 class FakeEngine:
     """Stands in for `pass_engine`: records each call and returns scripted results.
@@ -99,10 +114,16 @@ class FakeEngine:
         require_csp: bool = False,
         missing_pages: Set[str] = frozenset(),
         isolation: object = None,
+        screenshots: Path | None = None,
     ) -> tuple[dict[str, str], list[RenderingResult]]:
-        """Record what was asked for, then report each rendering's scripted result."""
+        """Record what was asked for, then report each rendering's scripted result.
+
+        Handed a `screenshots` folder, it writes each rendering a stand-in picture there, as
+        the real engine writes a real one, and records it.
+        """
         self.calls.append(
             {
+                "screenshots": screenshots,
                 "renderings": list(renderings),
                 "states": list(states),
                 "base_url": base_url,
@@ -129,6 +150,9 @@ class FakeEngine:
                 pass_shift.not_measured(r) or pass_shift.LateShift(pass_shift.MEASURED),
                 self.motion if r.page == "/" else NO_MOTION,
                 late_motion=self.late_motion if r.page == "/" else NO_MOTION,
+                pictures=pass_screenshots.take(
+                    _PicturePage(), r, screenshots, timeout=timeout
+                ),
             )
             for r in renderings
         ]

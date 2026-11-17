@@ -3,7 +3,7 @@
 Every PDF is synthetic, written by pypdf into a temporary directory, so no PDF is ever
 committed. The text layer's non-ASCII glyph inventory needs a PDF drawn with a real
 embedded font, which only a browser print makes; here it is reached through
-`read_text`'s `extract` seam instead, fed a layout tree of REAL pdfminer objects, and
+`read_text`'s `extract` seam instead, fed a layout tree of real pdfminer objects, and
 the live suite checks the same field against a real print. The pypdf readers (links and
 metadata) have their own suite, `test_pdf_text_pypdf`.
 
@@ -59,12 +59,12 @@ from _pdf_text_fixtures import (  # noqa: E402 - beside this module, via the loa
 # Derandomized so the in-suite run is reproducible; no deadline, because a per-example
 # wall clock measures machine load rather than correctness.
 settings.register_profile(
-    "fuzz_gate_deterministic",
+    "deterministic",
     derandomize=True,
     deadline=None,
     suppress_health_check=[HealthCheck.too_slow],
 )
-settings.load_profile("fuzz_gate_deterministic")
+settings.load_profile("deterministic")
 
 #: A font's glyph box, in thousandths of the size; pdfminer refuses a font without one.
 _FONT_BBOX: Final = (0, -200, 1000, 800)
@@ -194,7 +194,7 @@ def _locked_pdf(path: Path) -> Path:
 
 
 def _char(text: str, font_name: str) -> LTChar:
-    """A REAL pdfminer glyph drawing `text` in a Type1 font named `font_name`."""
+    """A real pdfminer glyph drawing `text` in a Type1 font named `font_name`."""
     font = PDFType1Font(
         PDFResourceManager(),
         {

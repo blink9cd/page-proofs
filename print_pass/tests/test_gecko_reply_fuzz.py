@@ -27,12 +27,12 @@ import gecko_reply  # noqa: E402 - the tool's private src/, via the fixtures' in
 from gecko_reply import WebDriverError  # noqa: E402 - as above
 
 settings.register_profile(
-    "fuzz_gate_deterministic",
+    "deterministic",
     derandomize=True,
     deadline=None,
     suppress_health_check=[HealthCheck.too_slow],
 )
-settings.load_profile("fuzz_gate_deterministic")
+settings.load_profile("deterministic")
 
 _COMMANDS = st.sampled_from(("new session", "navigate", "print", "find element"))
 _STATUSES = st.one_of(st.sampled_from((200, 400, 404, 500)), st.integers())

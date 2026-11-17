@@ -7,13 +7,13 @@ and its computed font size.
 
 Two noise classes are filtered before anything is reported, both measured in the Firefox pass
 this tool replaces: a font size differing by under a tenth of a pixel (a user-agent font's
-rounding, invisible), and any element NEITHER engine displays (its geometry is meaningless).
+rounding, invisible), and any element neither engine displays (its geometry is meaningless).
 
 Horizontal and vertical differences are kept apart because they mean different things: that
 pass's headline was that no width differed at any viewport, while a cumulative ~3px vertical
-drift came from line boxes. `summarize` names the FIRST divergent element in page order, since
+drift came from line boxes. `summarize` names the first divergent element in page order, since
 one early difference usually shifts everything after it, and apart from it the element carrying
-the LARGEST difference, which is usually somewhere else entirely.
+the largest difference, which is usually somewhere else entirely.
 
 Entry point assumptions: pure functions over the probe's rows; no browser here.
 """

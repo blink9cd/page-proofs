@@ -46,12 +46,12 @@ from _pdf_privacy_fixtures import (  # noqa: E402 - beside this module, via the 
 # Derandomized so the in-suite run is reproducible; no deadline, because a per-example
 # wall clock measures machine load rather than correctness.
 settings.register_profile(
-    "fuzz_gate_deterministic",
+    "deterministic",
     derandomize=True,
     deadline=None,
     suppress_health_check=[HealthCheck.too_slow],
 )
-settings.load_profile("fuzz_gate_deterministic")
+settings.load_profile("deterministic")
 
 _PERSON: Final = pdf_privacy.Flag("metadata:Author", pdf_privacy.NAMES_A_PERSON)
 
@@ -68,7 +68,7 @@ _VALUES: Final = st.builds(
 #: the matcher hunts, since a PDF's maker chooses its field names as freely as values.
 _FIELDS: Final = st.one_of(st.sampled_from(("Title", "Author", "Subject")), _VALUES)
 
-#: The `where` of an Info field whose NAME is flagged: the name is never repeated.
+#: The `where` of an Info field whose name is flagged: the name is never repeated.
 _FLAGGED_FIELD: Final = "metadata:(a field whose name is flagged)"
 
 
@@ -183,7 +183,7 @@ class InfoTests(unittest.TestCase):
 
 
 class FieldNameTests(unittest.TestCase):
-    """A field's NAME is searched too, and a flagged name is never repeated in `where`."""
+    """A field's name is searched too, and a flagged name is never repeated in `where`."""
 
     def test_a_field_named_with_an_identifier_is_flagged_without_its_name(self) -> None:
         for field, what in (

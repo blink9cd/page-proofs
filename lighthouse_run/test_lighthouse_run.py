@@ -20,8 +20,8 @@ _HERE = Path(__file__).resolve().parent
 _SUITE_DIR = _HERE / "tests"
 sys.path.insert(0, str(_HERE))
 
-# What each grouped file must yield, floored SEPARATELY: an empty or half-failed discovery is
-# otherwise a PASSING run, and one combined floor lets a whole small file vanish inside the
+# What each grouped file must yield, floored separately: an empty or half-failed discovery is
+# otherwise a passing run, and one combined floor lets a whole small file vanish inside the
 # growth of a large one. Restated, not derived: a floor computed from discovery would compare
 # discovery against itself and pass for an empty suite.
 _MIN_TESTS_BY_FILE: dict[str, int] = {
@@ -29,13 +29,14 @@ _MIN_TESTS_BY_FILE: dict[str, int] = {
     "test_lighthouse_run_audits.py": 36,
     "test_lighthouse_run_cli.py": 40,
     "test_lighthouse_run_facts.py": 7,
+    "test_lighthouse_run_pages.py": 20,
     "test_lighthouse_run_report.py": 23,
     "test_lighthouse_run_serve.py": 8,
     "test_lighthouse_run_url.py": 36,
     "test_lighthouse_run_url_host.py": 6,
 }
 
-# This module's OWN tests, counted exactly and apart from the floors, so no amount of grouped
+# This module's own tests, counted exactly and apart from the floors, so no amount of grouped
 # growth pays for a deleted guard.
 _OWN_GUARD_TESTS = 2
 
@@ -68,7 +69,7 @@ class GroupedSuiteDiscoveryTest(unittest.TestCase):
     """Fail loudly when a grouped suite is lost, or when a guard in here is."""
 
     def test_module_load_includes_the_grouped_suites(self) -> None:
-        """Guards the ``load_tests`` WIRING, which a discovery-based check cannot see.
+        """Guards the ``load_tests`` wiring, which a discovery-based check cannot see.
 
         ``loadTestsFromModule`` is what a bare run and a coverage run actually use, and it
         honors ``load_tests``; a guard calling ``_grouped_suite()`` directly would stay green
@@ -82,7 +83,7 @@ class GroupedSuiteDiscoveryTest(unittest.TestCase):
         self.assertGreaterEqual(sum(loaded.values()), sum(_MIN_TESTS_BY_FILE.values()))
 
     def test_grouped_suite_meets_its_own_per_file_floor(self) -> None:
-        """Fail when ONE grouped file has lost tests, or a new file arrives unfloored."""
+        """Fail when one grouped file has lost tests, or a new file arrives unfloored."""
         found_by_file = _tests_by_module(_grouped_suite())
         self.assertEqual(found_by_file.keys(), _MIN_TESTS_BY_FILE.keys())
         for filename, floor in _MIN_TESTS_BY_FILE.items():

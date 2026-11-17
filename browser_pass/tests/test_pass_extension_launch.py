@@ -94,7 +94,7 @@ class ChromiumTests(LaunchCase):
         self.assertIn("close context", self.log)
 
     def test_another_extension_s_worker_does_not_count(self) -> None:
-        # Another script of ours, and a worker at our path in ANOTHER extension: Chromium names
+        # Another script of ours, and a worker at our path in another extension: Chromium names
         # an unpacked extension by its folder, so the id tells two such workers apart.
         other_path = self.worker_url().replace("/bg/worker.js", "/other.js")
         other_id = self.worker_url("abcdefghijklmnopabcdefghijklmnop")

@@ -292,7 +292,7 @@ class ReadMetadataTests(TempDirCase):
         self.assertEqual(xmp, _XMP_PACKET)
 
     def test_a_malformed_xmp_packet_is_still_returned(self) -> None:
-        # pypdf's own xmp_metadata PARSES the packet and raises on bad XML; a broken
+        # pypdf's own xmp_metadata parses the packet and raises on bad XML; a broken
         # packet can leak as well as a sound one, so it is read raw from the catalog.
         writer = blank_writer()
         writer.xmp_metadata = b"<x:xmpmeta never closed"

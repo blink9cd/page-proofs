@@ -1,4 +1,4 @@
-"""Suite: poppler's readers run through REAL fake executables on PATH.
+"""Suite: poppler's readers run through real fake executables on PATH.
 
 Each fake is a real process (`_print_fixtures.fake_bin`), so the subprocess boundary is crossed
 for real: success, a non-zero exit, a hang killed at the timeout, a binary that is absent, and

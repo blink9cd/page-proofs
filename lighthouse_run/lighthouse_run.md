@@ -30,12 +30,18 @@ python lighthouse_run/lighthouse_run.py --root "<web project>"
 ```
 
 By default that measures the home page on the mobile and desktop presets, three rounds each,
-for 6 Lighthouse runs. A wider run names its pages:
+for 6 Lighthouse runs. A wider run names its pages, on the command line or in a targets file
+whose one key, `pages`, lists them, so a site's list is kept beside the site:
 
 ```bash
 python lighthouse_run/lighthouse_run.py --root . --serve "<built site>" \
   --pages / /archive/ /404.html --runs 5
+python lighthouse_run/lighthouse_run.py --root . --serve "<built site>" \
+  --targets "<site>/lighthouse_targets.toml"
 ```
+
+Every run prints which pages it measured and where the list came from: the targets file's
+path, `--pages`, or the default.
 
 A folder outside any repository, such as a build in a scratch folder, records its commit as
 unknown (`commit` and `src_dirty` both null). That is correct, not an error: git has nothing to
@@ -70,6 +76,7 @@ The tool's own help lists every option with its live default.
 | `--serve PATH`       | `src/` under `--root`                  | Folder to serve on loopback and measure, such as a built site.                                                                                                |
 | `--url URL`          | none (serve on loopback)               | Base url of a hosted copy to measure, `http` or `https`; the tool's own help lists the forms it refuses. Needs `--expect`; excludes `--serve`.                |
 | `--expect PATH`      | none                                   | With `--url` only: the folder holding the bytes the host must serve. Every page is confirmed against it.                                                      |
+| `--targets FILE`     | none                                   | TOML file whose one key, `pages`, lists the server paths to measure, each checked as `--pages` checks it. A bad file exits 2, naming it. Excludes `--pages`.  |
 | `--pages PATH ...`   | `/`                                    | Server paths to measure, each starting with `/`, in printable ASCII without spaces (rename a file whose name is not). A page named twice is measured once.    |
 | `--presets NAME ...` | `mobile` `desktop`                     | Lighthouse presets. Mobile is Lighthouse's default (simulated throttling: 150ms round trip, about 1.6Mbps, 4x CPU slowdown); desktop adds `--preset=desktop`. |
 | `--runs N`           | `3`                                    | Rounds per page and preset. Fewer than 3 is refused: a score can swing widely between identical runs, so a single run is not evidence.                        |
@@ -80,8 +87,8 @@ The tool's own help lists every option with its live default.
 
 1. **Refuses what it could not measure honestly** (exit 2): a missing folder to measure, no
    pinned Lighthouse, no Chrome that Lighthouse would launch, or a page not answered with its
-   file. A malformed `--url`, or target options that name no single tree, are refused at parse
-   time.
+   file. A malformed `--url`, target options that name no single tree, or a `--targets` file
+   naming no pages, are refused at parse time.
 2. **Reads the commit** of the tree it will measure, before anything is served, so the tree
    measured is the tree at the start. A git that fails or hangs costs only its own time bound.
 3. **Serves that tree on 127.0.0.1**, on a port the operating system picks, and fetches every

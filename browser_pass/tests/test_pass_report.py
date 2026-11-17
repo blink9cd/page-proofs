@@ -104,7 +104,7 @@ class ExitCodeTests(unittest.TestCase):
 
     def test_a_plant_in_an_engine_without_layout_shifts_is_neither(self) -> None:
         # Not a miss (nothing could catch it there) and not a fault (the engine was asked
-        # nothing it cannot answer): the report says NOT MEASURED instead.
+        # nothing it cannot answer): the report says not measured instead.
         unmeasured = _result(verdicts={"late_shift": "not measured"})
         self.assertEqual(pass_report.exit_code([unmeasured]), 0)
 
@@ -362,7 +362,7 @@ class MarkdownTests(unittest.TestCase):
         )
 
     def test_the_largest_across_renderings_names_its_own_element(self) -> None:
-        # Two renderings of one page: the row's largest comes from the SECOND, so the element
+        # Two renderings of one page: the row's largest comes from the second, so the element
         # named beside it must be that rendering's, not the first rendering's.
         small = {"body>main:1": Box(True, 0.0, 70.0, 390.0, 900.0, 16.0)}
         large = {

@@ -383,7 +383,7 @@ class TimeoutTests(EngineTestCase):
 class EveryCallBoundedTests(EngineTestCase):
     """Every Playwright call the engine makes runs in a bound of its own.
 
-    Inside SOME bound is not enough. Each open bound runs its own timer, and only a bound of
+    Inside some bound is not enough. Each open bound runs its own timer, and only a bound of
     the call's own is sized for it and names it on stderr; an enclosing call's bound gives it
     that call's remaining budget and name. What makes a bound a call's own is the guard's
     rule, which `test_print_engine_fixtures.py` pins.

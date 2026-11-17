@@ -1,7 +1,7 @@
 """Stand-ins for browser_pass's CSP suite: a browser that logs what is asked of it, and reports.
 
 `test_pass_csp.py` drives `pass_engine.render` through `FakeBrowser`. Each context it hands out
-logs every call made of it, in order, so a test can read the ORDER of the wiring: the collector
+logs every call made of it, in order, so a test can read the order of the wiring: the collector
 exposed before the first page, the CSP plant after every other read. Each page answers the probe
 with records that measure (a faithful read-back, a still page, every plant taken, a late-script
 record that is presentable), and delivers the violations its `Script` names through the exposed
@@ -163,7 +163,7 @@ class FakeContext:
         frame = page.main_frame if frame_url is None else FakeFrame(frame_url)
         source = {"context": self, "page": page, "frame": frame}
         for each in payloads:
-            # As Playwright does: a binding callback's exception goes back to the PAGE, never to
+            # As Playwright does: a binding callback's exception goes back to the page, never to
             # the code measuring, so the log's own later reads are the only way it surfaces.
             with contextlib.suppress(csp_watch.CspWatchError):
                 self._binding(source, each)
@@ -176,9 +176,12 @@ class FakePage:
         """A page of `context`."""
         self.context = context
         self.main_frame = FakeFrame(context.script.main_frame_url)
+        self._loads: list[Callable[[object], None]] = []
 
-    def on(self, event: str, handler: object) -> None:
-        """Take a listener; nothing is reported to it."""
+    def on(self, event: str, handler: Callable[[object], None]) -> None:
+        """Take a listener; only a `load` listener is called, once the page has loaded."""
+        if event == "load":
+            self._loads.append(handler)
 
     def route(self, pattern: str, handler: object) -> None:
         """Take a route handler; no request is made through it."""
@@ -190,6 +193,8 @@ class FakePage:
         self.context.report(self.context.script.from_elsewhere, FakePage(self.context))
         for frame_url, each in self.context.script.from_frames:
             self.context.report((each,), self, frame_url=frame_url)
+        for loaded in self._loads:
+            loaded(self)
 
     def wait_for_timeout(self, milliseconds: float) -> None:
         """A pause that does not sleep."""

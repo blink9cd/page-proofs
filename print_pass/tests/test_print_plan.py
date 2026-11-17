@@ -1,6 +1,6 @@
 """Grouped suite: print_plan, what the CLI needs before a run, imported without a PDF reader.
 
-What this module promises beyond its names is what it does NOT import: the PDF readers and
+What this module promises beyond its names is what it does not import: the PDF readers and
 Playwright, so the CLI importing it shows --help and refuses a run without them. That is
 checked in a fresh interpreter, where nothing a suite imported first can hide an import; so
 is the other import promise here, that the fixtures this suite shares with the CLI's and the
@@ -95,6 +95,7 @@ class VoiceTest(unittest.TestCase):
 _SIBLINGS: Final = (
     "bounded_run",
     "csp_watch",
+    "gecko_home",
     "help_formatter",
     "loopback_site",
     "stdio_utf8",
@@ -147,9 +148,9 @@ def _bootstraps(tool: Path) -> dict[str, tuple[str, tuple[str, ...]]]:
                 "gecko_bound",
                 "gecko_launch",
                 "gecko_process",
-                "gecko_scratch",
             )
         },
+        "gecko_scratch": (src, ("gecko_home",)),
         "_print_pass_fixtures": (tests, runner),
         "test_print_watchdog": (tests, runner),
         "test_gecko_process": (tests, runner),

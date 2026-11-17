@@ -24,6 +24,8 @@ from unittest import mock
 import playwright
 import test_csp_watch_live
 
+import gecko_home  # on sys.path once the live suite above is imported
+
 #: A home folder no test reads or writes: each only joins paths onto it.
 _HOME = Path("test-home")
 
@@ -242,6 +244,37 @@ class EngineBuildsTest(unittest.TestCase):
         self.assertEqual(test_csp_watch_live._home_folder(), Path.home())
         with mock.patch.object(Path, "home", side_effect=RuntimeError("no home")):
             self.assertIsNone(test_csp_watch_live._home_folder())
+
+
+class FirefoxHomeTest(unittest.TestCase):
+    """Firefox's whole home goes into the run's scratch folder: no engine is started to show it.
+
+    A launch that redirected only `MOZ_APP_DATA` and `MOZ_LOCAL_APP_DATA` once found the
+    machine user's own staged Firefox update and started the updater.
+    """
+
+    def test_the_launch_environment_redirects_all_four_into_the_scratch(self) -> None:
+        with tempfile.TemporaryDirectory() as made:
+            scratch = Path(made).resolve()
+            base = {name: "real" for name in gecko_home.REDIRECTED}
+            env = test_csp_watch_live._firefox_env(
+                {**base, "PATH": "bin", "MOZ_LOG": "x"}, scratch
+            )
+            folders = [Path(env[name]) for name in gecko_home.REDIRECTED]
+            for name, folder in zip(gecko_home.REDIRECTED, folders, strict=True):
+                with self.subTest(name=name):
+                    self.assertTrue(folder.is_relative_to(scratch))
+                    self.assertTrue(folder.is_dir())
+            self.assertEqual(len(set(folders)), len(folders))
+            self.assertEqual(env["PATH"], "bin")
+            self.assertNotIn("MOZ_LOG", env)
+            test_csp_watch_live._remove_firefox_home(scratch)
+            self.assertEqual(list(scratch.iterdir()), [])
+
+    def test_removing_a_home_never_made_does_nothing(self) -> None:
+        with tempfile.TemporaryDirectory() as made:
+            test_csp_watch_live._remove_firefox_home(Path(made))
+            self.assertEqual(list(Path(made).iterdir()), [])
 
 
 if __name__ == "__main__":

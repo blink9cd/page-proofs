@@ -1,0 +1,11 @@
+# The zoom axis's half of the hand-verification sample: the clean page and the faulty one, at
+# one laptop window marked as the one a desktop visitor zooms. Run it from the repository root
+# with --serve browser_pass/samples/site --zoom 100 150 200 400; README.md beside this
+# file says what each level should report.
+pages = ["/clean.html", "/faulty.html"]
+
+# A fixed window, never a phone: a zoom level above 100 renders only from a zoom_base.
+[[viewport]]
+width = 1280
+height = 800
+zoom_base = true

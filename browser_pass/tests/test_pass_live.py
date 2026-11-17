@@ -30,12 +30,16 @@ from _live_fixtures import (
     scratch,
 )
 
+import gecko_home
 import loopback_site
 import pass_engine
 import pass_facts
+import pass_launch
 import pass_probe
 import pass_shift
 from pass_digest import Box
+from pass_extension import NO_ISOLATION
+from pass_hand_off import DocumentTrail
 from pass_report import RenderingResult
 from pass_targets import ENGINES, SCRIPTS, Rendering
 
@@ -94,13 +98,13 @@ class ProveEveryEngineTests(unittest.TestCase):
         with_scripts, without_scripts, clean = results
         for result in results:
             self.assertEqual(result.faults, (), result.rendering.label)
-        # Only Chromium reports layout shifts; elsewhere the late shift is NOT MEASURED.
+        # Only Chromium reports layout shifts; elsewhere the late shift is not measured.
         shifts_seen = engine in pass_shift.SHIFT_ENGINES
         self.assertEqual(
             set(with_scripts.findings),
             _FAULTY_WITH_SCRIPTS | ({"late_shift"} if shifts_seen else set()),
         )
-        # The page also logs a plain line; only console ERRORS are findings.
+        # The page also logs a plain line; only console errors are findings.
         self.assertIn("sample console error", with_scripts.findings["console_error"])
         self.assertFalse(
             any("log line" in m for m in with_scripts.findings["console_error"])
@@ -237,7 +241,7 @@ class MissingBuildTests(unittest.TestCase):
 
 
 #: Where the motion sample's boxes rest, in px below the top of the stage holding them: the
-#: slide at the END of its move, the endless bob at its iteration start, and the box the page
+#: slide at the end of its move, the endless bob at its iteration start, and the box the page
 #: pauses itself at its first frame, untouched, where a finish would have sent it to 160.
 _MOTION_AT_REST = {"#slide": 120.0, "#bob": 0.0, "#held": 40.0}
 
@@ -372,7 +376,8 @@ class SettleWindowTests(unittest.TestCase):
             ) as settle:
                 pass_engine.measure(
                     mock.Mock(),
-                    mock.Mock(),
+                    # A page that handed on to nothing: its trail holds its own document.
+                    mock.Mock(trail=DocumentTrail()),
                     Rendering("chromium", "/", 390, 844, "light", "on"),
                     "http://127.0.0.1:0",
                     timeout=_TIMEOUT,
@@ -382,15 +387,16 @@ class SettleWindowTests(unittest.TestCase):
 
 
 class FirefoxEnvironmentTests(unittest.TestCase):
-    """Firefox's per-user data goes to scratch, never the real Firefox folder in the home."""
+    """Firefox's whole home goes to scratch, never the real Firefox folders in the home."""
 
-    def test_points_both_data_folders_intoscratch(self) -> None:
-        scratch = Path("/scratch")
-        env = pass_engine.firefox_env({"PATH": "/bin"}, scratch)
-        self.assertEqual(env["PATH"], "/bin")
-        self.assertTrue(Path(env["MOZ_APP_DATA"]).is_relative_to(scratch))
-        self.assertTrue(Path(env["MOZ_LOCAL_APP_DATA"]).is_relative_to(scratch))
-        self.assertNotEqual(env["MOZ_APP_DATA"], env["MOZ_LOCAL_APP_DATA"])
+    def test_points_all_four_folders_into_scratch(self) -> None:
+        folder = scratch(self)
+        env = pass_launch.launch_options("firefox", folder, NO_ISOLATION)["env"]
+        self.assertEqual(env["PATH"], os.environ["PATH"])
+        redirected = [Path(env[name]) for name in gecko_home.REDIRECTED]
+        for name, path in zip(gecko_home.REDIRECTED, redirected, strict=True):
+            self.assertTrue(path.is_relative_to(folder), name)
+        self.assertEqual(len(set(redirected)), len(gecko_home.REDIRECTED))
 
 
 if __name__ == "__main__":

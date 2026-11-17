@@ -17,6 +17,7 @@ from pathlib import Path
 _TOOL_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_TOOL_DIR / "src"))
 
+import pass_bounds  # noqa: E402 - the tool's private src/, via the insert above
 import pass_engine  # noqa: E402 - the tool's private src/, via the insert above
 import pass_report  # noqa: E402 - the tool's private src/, via the insert above
 import pass_shift  # noqa: E402 - the tool's private src/, via the insert above
@@ -166,10 +167,37 @@ class BoundTests(unittest.TestCase):
         # Three actions and the second settle, a timeout each, and the wait its own length.
         self.assertEqual(pass_states.state_bound(_STATE, 10.0), 4 * 10.0 + 0.3)
 
-    def test_a_state_s_rendering_is_bounded_for_its_steps_too(self) -> None:
+    def test_a_state_s_rendering_is_bounded_for_its_steps_in_each_page_followed(
+        self,
+    ) -> None:
+        # A page that hands the browser on is measured again where it lands, its state's
+        # actions and second settle among it: once per document a hand-off is followed to.
         self.assertEqual(
             pass_engine.rendering_bound(10.0, _STATE),
-            pass_engine.rendering_bound(10.0) + pass_states.state_bound(_STATE, 10.0),
+            pass_engine.rendering_bound(10.0)
+            + 2 * pass_states.state_bound(_STATE, 10.0),
+        )
+
+    def test_the_bound_covers_each_step_of_a_rendering_that_hands_on(self) -> None:
+        # Each step may take one --timeout; the probe calls between them are quick. A hand-off
+        # followed runs the steps marked so twice, once in each page.
+        worst = (
+            # The page load: its navigation once, then in each page its wait for that page
+            # and its settle, then its proof's wait and its CSP plant's wait once.
+            ["navigation", *["arrival", "settle"] * 2, "proof", "csp plant"],
+            # The late-script load: its navigation, then in each page its wait for that page,
+            # its hold, its wait for the load or a hand-off, the load itself, the wait until
+            # presentable, its settle and its proof.
+            [
+                "navigation",
+                *["arrival", "hold", "loaded or handed on", "load"] * 2,
+                *["presentable", "settle", "proof"] * 2,
+            ],
+        )
+        steps = sum(len(load) for load in worst)
+        self.assertEqual(
+            pass_engine.rendering_bound(10.0),
+            steps * 10.0 + pass_bounds.RENDER_BOUND_MARGIN_SECONDS,
         )
 
 

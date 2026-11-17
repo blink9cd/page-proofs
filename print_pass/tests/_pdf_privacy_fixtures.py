@@ -7,7 +7,7 @@ The home directory is assembled from parts at runtime: a literal home-rooted pat
 test file is exactly what the repository's PII scan exists to refuse.
 
 Entry point assumptions: imported by a suite that `unittest` discovery loaded with this
-folder as its top-level directory, AFTER that suite's bootstrap has put the tool's
+folder as its top-level directory, after that suite's bootstrap has put the tool's
 private `src/` on the path, which is where `pdf_privacy` and `pdf_text` come from.
 """
 

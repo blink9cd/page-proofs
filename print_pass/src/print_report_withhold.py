@@ -2,7 +2,7 @@
 
 The report prints a PDF's Title, Creator and Producer and each link's URI and destination,
 and a flag's own promise is never to repeat the value it found. So each printed value is
-judged ALONE by `pdf_privacy`'s matcher, and replaced by `WITHHELD` when it draws any flag:
+judged alone by `pdf_privacy`'s matcher, and replaced by `WITHHELD` when it draws any flag:
 judged together, one value's flag could not say which value carried it.
 
 Entry point assumptions: `pdf_privacy`, `pdf_text` and `pdf_tools` import beside this module;
@@ -25,7 +25,7 @@ WITHHELD: Final = "(withheld: flagged)"
 def withhold_field(field: str, value: str, identity: Identity) -> str:
     """`value`, or `WITHHELD` when the privacy matcher flags the Info field `field` holding it.
 
-    The field is judged ALONE, as `withhold_link` judges a link, and any flag withholds it,
+    The field is judged alone, as `withhold_link` judges a link, and any flag withholds it,
     not only one placed on `field`: when the field's own name carries an identifier (a
     two-letter login inside `Title`), every flag on it moves to the neutral place, which
     names no field. Such a field is then withheld whatever it holds: the safe direction.

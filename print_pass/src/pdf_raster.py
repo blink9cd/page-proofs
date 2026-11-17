@@ -83,7 +83,7 @@ _MAX_HEADER_DIGITS: Final = 9
 _SPACE: Final = rb"[ \t\n\v\f\r]"
 _SEPARATOR: Final = rb"(?:" + _SPACE + rb"|#[^\r\n]*[\r\n])+"
 _NUMBER: Final = rb"(\d{1,%d})" % _MAX_HEADER_DIGITS
-#: Magic, width, height, maxval, then EXACTLY one whitespace byte: the pixels start after it,
+#: Magic, width, height, maxval, then exactly one whitespace byte: the pixels start after it,
 #: so a first pixel whose value happens to be a whitespace byte stays a pixel.
 _HEADER: Final = re.compile(
     rb"(P[56])" + (_SEPARATOR + _NUMBER) * 3 + _SPACE,
@@ -133,7 +133,7 @@ class InkExtent:
 
     first_ink_row: int | None  # None: a blank page
     last_ink_row: int | None
-    #: Of the CONTENT area (the page minus its two print margins), 0..1, to 4 places.
+    #: Of the content area (the page minus its two print margins), 0..1, to 4 places.
     blank_below_share: float
 
 
@@ -214,7 +214,7 @@ def ink_extent(gray: Raster, dpi: int, *, margin_inches: Fraction) -> InkExtent:
         raise RasterError(
             f"a raster {gray.height} rows tall at {dpi} dpi is no taller than its margins"
         )
-    # Stripping paper bytes from each end finds the first and last ink PIXEL in one C-level
+    # Stripping paper bytes from each end finds the first and last ink pixel in one C-level
     # pass apiece; a Python scan of every row measured about eight times slower on a blank
     # Letter page at 96 dpi.
     pixels = gray.pixels
@@ -275,7 +275,7 @@ def render_png(
     # Refused, not overwritten: a 12-page PDF writes `stem-01.png` beside a 3-page one's
     # `stem-1.png`, and a folder mixing the two would return another PDF's pages as this one's.
     if _numbered_pages(out_dir, stem, PNG_SUFFIX):
-        # The folder's NAME, never its path: a message becomes a report finding, and a
+        # The folder's name, never its path: a message becomes a report finding, and a
         # report must stay safe to share, so it may not carry a home-rooted path.
         raise RasterError(f"{out_dir.name} already holds renders named {stem}")
     # `--` ends the options, so a PDF whose name starts with `-` is still read as a file.

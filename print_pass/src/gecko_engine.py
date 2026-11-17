@@ -1,8 +1,8 @@
 """The Firefox engine: every state of every target printed through geckodriver, one session each.
 
 `run_targets` is the one entry point, the Firefox counterpart of `print_engine.run_targets`.
-It makes ONE scratch folder for Firefox's own folders, holds ONE dead port for the proxy,
-starts ONE geckodriver, and runs every state in file order, each in a WebDriver session of
+It makes one scratch folder for Firefox's own folders, holds one dead port for the proxy,
+starts one geckodriver, and runs every state in file order, each in a WebDriver session of
 its own (`gecko_state`), the client's transport timeout a margin above the run's. A scratch
 that cannot be made is an `EngineError` naming what failed, and a root made for it is
 removed again, since nothing has run in it.

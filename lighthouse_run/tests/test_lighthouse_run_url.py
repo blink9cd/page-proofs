@@ -299,7 +299,7 @@ class HostedRunTests(_HostedCase):
         expected = [
             (self.host + job.page, job.preset == "desktop")
             for job in lighthouse_run.build_schedule(
-                lighthouse_run.DEFAULT_PAGES,
+                lighthouse_run.run_pages.DEFAULT_PAGES,
                 lighthouse_run.PRESETS,
                 lighthouse_run.MIN_RUNS,
             )

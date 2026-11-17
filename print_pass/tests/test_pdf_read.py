@@ -1,6 +1,6 @@
-"""Suite: pdf_read reads a PDF's links, metadata and text in ONE bounded child per PDF.
+"""Suite: pdf_read reads a PDF's links, metadata and text in one bounded child per PDF.
 
-Two halves. The boundary cases run the REAL worker, or a stand-in written into a temporary
+Two halves. The boundary cases run the real worker, or a stand-in written into a temporary
 folder, as a real child process through `bounded_run`: a read, each crash class, a timeout
 before and after a reader answered, an exit and a reply that is not one. The reply cases
 hand `read_content` a finished (or timed out) process through its `run` seam, to pin how

@@ -1,6 +1,6 @@
 """Grouped suite: the engine's handling of a state, through fakes.
 
-What is checked is the ORDER of things, which a fake makes plain: a state's context holds its
+What is checked is the order of things, which a fake makes plain: a state's context holds its
 stored values, its actions run between the settle after the load and a second settle, every
 detector reads the page after both, nothing runs after an action that failed, no late-script load
 opens for it, and `run_matrix` hands each rendering its own state and a bound that covers its
@@ -208,6 +208,15 @@ class EngineStateTests(unittest.TestCase):
         pass_engine.open_context(browser, _PLAIN)
         self.assertIsNone(browser.new_context.call_args.kwargs["storage_state"])
 
+    def test_every_context_blocks_service_workers(self) -> None:
+        # A context route cannot see a worker's requests, so a page's worker would let a
+        # request pass that the measurement never met: every context blocks them.
+        browser = mock.Mock()
+        pass_engine.open_context(browser, _PLAIN)
+        self.assertEqual(
+            browser.new_context.call_args.kwargs["service_workers"], "block"
+        )
+
 
 class _RecordingWatchdog:
     """Records every bound the engine asks for, and never fires."""
@@ -237,6 +246,8 @@ class MatrixWiringTests(unittest.TestCase):
             state: State | None = None,
             require_csp: bool = False,
             missing: bool = False,
+            forced_colors_run: bool = False,
+            screenshots: Path | None = None,
         ) -> pass_report.RenderingResult:
             rendered.append((rendering, state))
             late = pass_shift.LateShift(pass_shift.NOT_APPLICABLE)

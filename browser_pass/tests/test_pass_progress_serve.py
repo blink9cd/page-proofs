@@ -80,6 +80,18 @@ class AnnouncementTests(unittest.TestCase):
         )
 
 
+class AnnouncerTests(unittest.TestCase):
+    """What the run hands the engine as its progress: each line said as it arrives."""
+
+    def test_says_a_rendering_with_something_to_say_and_no_other(self) -> None:
+        said: list[str] = []
+        announce = pass_progress.announcer(said.append)
+        announce(_result())
+        self.assertEqual(said, [])
+        announce(_result(faults=("the page did not load",)))
+        self.assertEqual(said, [f"{_LOADED.label}: the page did not load"])
+
+
 class StatesLeftOutTests(unittest.TestCase):
     """A state the run renders none of is counted and named."""
 

@@ -1,7 +1,7 @@
 """Each target's meta refresh, read once per run, and the targets the engines are handed.
 
 A page that is a meta refresh navigates as it loads, so an engine that evaluates script in it
-races the navigation and loses. A target follows one only when the targets file DECLARES it
+races the navigation and loses. A target follows one only when the targets file declares it
 (`follows_redirect = true`); then it is printed at the destination. Before any
 engine runs, `resolve_redirects` reads every target's page over loopback, as the targets name
 it, and decides:

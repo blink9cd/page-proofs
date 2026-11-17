@@ -51,7 +51,7 @@ GIT_TIMEOUT_SECONDS: Final = 10
 #: git's answers. `true` inside a work tree; `false` inside a `.git` folder, which is no
 #: work tree; and for a folder in no repository at all, a fatal exit whose line opens
 #: with these words under the C locale: the search ran out of parents. The same fatal exit
-#: opens "not a git repository" alone for a `.git` FILE naming a folder that is gone (a
+#: opens "not a git repository" alone for a `.git` file naming a folder that is gone (a
 #: pruned linked worktree, a moved submodule), and "... (or any parent up to mount point"
 #: for a search that stopped at a filesystem boundary. Both can lie inside a work tree, so
 #: neither is this answer, and neither allows the run.

@@ -33,12 +33,12 @@ from print_playwright import is_loopback  # noqa: E402 - as above
 # The determinism convention: a profile registered at import, never an
 # `@settings` decorator. deadline=None and too_slow suppressed: a busy machine measures load.
 settings.register_profile(
-    "fuzz_gate_deterministic",
+    "deterministic",
     derandomize=True,
     deadline=None,
     suppress_health_check=[HealthCheck.too_slow],
 )
-settings.load_profile("fuzz_gate_deterministic")
+settings.load_profile("deterministic")
 
 #: An isolation failure's status and URL: a status other than 0, or no response at all.
 _WORDED_STATUS: Final = r"(\(no response\)|-?[1-9][0-9]*) (?P<url>.*)"

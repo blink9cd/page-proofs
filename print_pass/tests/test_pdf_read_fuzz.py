@@ -5,7 +5,7 @@ with every reader; each comes back read or as a `PdfTextError`, and nothing else
 The three crash classes found mutating such PDFs are kept as explicit examples, so every
 run replays them first.
 
-The worker runs IN this process here, through `read_content`'s `run` seam: `main` is
+The worker runs in this process here, through `read_content`'s `run` seam: `main` is
 called with its stdout captured, as the bounded child would print it. A real child per
 example would cost the interpreter's start each time, and the boundary itself (the
 timeout, the kill, an exit) is `test_pdf_read`'s. What crosses it is the same JSON either
@@ -42,12 +42,12 @@ from pdf_text import PdfTextError, TextLayer  # noqa: E402 - src/
 # The determinism convention: a profile registered at import, never an
 # `@settings` decorator. deadline=None and too_slow suppressed: a busy machine measures load.
 settings.register_profile(
-    "fuzz_gate_deterministic",
+    "deterministic",
     derandomize=True,
     deadline=None,
     suppress_health_check=[HealthCheck.too_slow],
 )
-settings.load_profile("fuzz_gate_deterministic")
+settings.load_profile("deterministic")
 
 #: The most bytes one splice removes or inserts, and the most splices one example makes:
 #: small, so most examples stay close enough to a PDF to reach deep into both parsers.

@@ -1,7 +1,8 @@
 """The lines a run prints as it goes: a rendering with something to say, and states left out.
 
 The CLI prints each one as it arrives; these build them, so what a line says is decided once,
-here, and tested without a run.
+here, and tested without a run. `announcer` is the callback the engine reports each finished
+rendering through.
 
 Entry point assumptions: pure functions over a finished rendering's result and a validated
 targets file.
@@ -9,7 +10,7 @@ targets file.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from pass_report import FAULT_VERDICT, MISS_VERDICT, RenderingResult
 from pass_targets import STATE_SCRIPTS, Rendering, Targets
@@ -31,6 +32,17 @@ def announcement(result: RenderingResult) -> str | None:
         *(f"{d} {result.verdicts[d]}" for d in missed),
     ]
     return f"{result.rendering.label}: {', '.join(notes)}" if notes else None
+
+
+def announcer(say: Callable[[str], None]) -> Callable[[RenderingResult], None]:
+    """The run's progress callback: `say` each finished rendering's line, if it has one."""
+
+    def announce(result: RenderingResult) -> None:
+        line = announcement(result)
+        if line is not None:
+            say(line)
+
+    return announce
 
 
 def states_left_out(targets: Targets, renderings: Sequence[Rendering]) -> str | None:

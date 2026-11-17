@@ -1,14 +1,14 @@
 // The in-page probe's page-load half: the four layout detectors, the fault plants that prove
 // them, and the reads the driver polls (state, signature, digest).
 //
-// WHAT THIS SUITE COVERS. The decisions each detector makes over a layout: what counts as past
+// What this suite covers. The decisions each detector makes over a layout: what counts as past
 // the edge (a half-pixel tolerance, empty boxes, scrollers, <body> not counting as one, a
 // flagged parent standing for its descendants), what counts as a visible leak (until-found
 // and a visibility-hidden reserve do not), and what counts as a target too small to tap
 // (inline links, visually-hidden boxes, disabled and inert controls do not). It also pins the
 // names the probe gives elements, since the cross-engine comparison matches rows by them.
 //
-// WHAT IS FAKED is page_probe_test_helpers.mjs's header: each test states the boxes it
+// What is faked is page_probe_test_helpers.mjs's header: each test states the boxes it
 // assumes, while the styles those decisions read come from jsdom's real cascade. Whether an
 // engine reports the boxes assumed here is the live suites' question, not this one's.
 import assert from "node:assert/strict";

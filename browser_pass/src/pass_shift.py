@@ -3,14 +3,14 @@
 A page that paints first and upgrades itself afterward moves under its reader, and whether that
 shows depends on a race: on a fast connection the scripts usually win it, so an ordinary load
 reads zero on the very page that jumps on a slow one. The detector's own load (`pass_late_load`)
-removes the race by HOLDING every script until the page has painted in its own fonts, then
+removes the race by holding every script until the page has painted in its own fonts, then
 releasing them. What moves after the release is what a late script moves; what moved before it
 (a web font swapping in, say) happens whatever the scripts do, and is not counted.
 
 Shifts after the release are grouped into session windows the way Cumulative Layout Shift groups
 them, and the score is the largest window. Each window above `THRESHOLD` is a finding.
 
-Only Chromium implements the Layout Instability API. Everywhere else the detector reports NOT
+Only Chromium implements the Layout Instability API. Everywhere else the detector reports not
 MEASURED with its reason, never a clean zero, and with scripts off there is no script to be late,
 so it is not applicable.
 
@@ -41,7 +41,7 @@ SHIFT_ENGINES = ("chromium",)
 #: numbers on the site it was built for: the late upgrade it exists to catch scores
 #: 0.017-0.259 on an anchored arrival, and 0.897 on a populated archive month, while the movements
 #: nobody would chase (a band barely in view, a footer control appearing) score 0.0012-0.0097.
-#: REJECTED, with the reason each was refused: 0.005, which flags that footer control; 0.025, at
+#: Rejected, with the reason each was refused: 0.005, which flags that footer control; 0.025, at
 #: which an anchored arrival scoring 0.0174 reads green; and 0.1, the "good" line the Core Web
 #: Vitals draw for a whole page's Cumulative Layout Shift, which would pass the very fault this
 #: detector was built for (0.0962).
@@ -160,7 +160,7 @@ def hold_state_from(raw: object) -> HoldState:
 def shift_record_from(raw: object) -> ShiftRecord:
     """Read the probe's `lateShifts` record, keeping only the shifts the scripts can own.
 
-    Counting starts at the LATER of two moments: the release, and the first instant the page was
+    Counting starts at the later of two moments: the release, and the first instant the page was
     presentable: painted, in its own fonts. Usually they are the same instant, because that is
     what the hold waits for. They come apart on the one path that releases early: a held script
     the page cannot paint without is let through at once, since no paint will come until it runs.

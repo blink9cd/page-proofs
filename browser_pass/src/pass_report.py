@@ -25,18 +25,23 @@ from pathlib import Path
 from pass_checks import CSP_VIOLATION, DETECTORS, csp_watched
 from pass_digest import AxisSummary, Box, Difference, compare_digests, summarize
 from pass_extension import ExtensionFacts, isolation_lines
-from pass_markdown import code_span, plain_text, rendering_label
-from pass_motion import NO_MOTION, Motion, motion_record, motion_section
+from pass_forced_colors import NO_FORCED_COLORS, forced_colors_lines
+from pass_hand_off import hand_off_lines
+from pass_markdown import code_span, name_renderings, plain_text, rendering_label
+from pass_motion import NO_MOTION, Motion, motion_section
+from pass_records import comparison_record, rendering_record
 from pass_redirects import Redirect, report_lines
+from pass_reduced_motion import reduced_motion_lines
+from pass_screenshots import screenshot_lines
 from pass_shift import (
     LATE_SHIFT,
     MEASURED,
     NOT_MEASURED,
     THRESHOLD,
     LateShift,
-    late_record,
 )
-from pass_targets import Rendering, name_renderings, page_label
+from pass_targets import Rendering, page_label
+from pass_zoom import PLAIN_ZOOM, zoom_lines
 
 #: The two files one run writes into its folder.
 JSON_NAME = "report.json"
@@ -73,6 +78,15 @@ class RenderingResult:
     late_shift: LateShift
     motion: Motion
     late_motion: Motion = NO_MOTION
+    #: Its picture's files, relative to the run folder, in order: one, or one per tile.
+    pictures: tuple[str, ...] = ()
+    #: The address its page handed the browser on to, measured in its place; None for none.
+    arrived: str | None = None
+
+    @property
+    def screenshot(self) -> str | None:
+        """Its picture's first file, the whole picture when it was not tiled; None for none."""
+        return self.pictures[0] if self.pictures else None
 
 
 #: Every rendering's result, in the order the matrix ran.
@@ -99,13 +113,19 @@ class RunFacts:
     loopback_only: bool = False
     #: Each engine's extension, by manifest name and version (and gecko id for Firefox).
     extensions: tuple[ExtensionFacts, ...] = ()
+    #: The zoom levels rendered, in percent; the plain level alone is a run that zoomed nothing.
+    zoom: tuple[int, ...] = (PLAIN_ZOOM,)
+    #: The forced-colors values rendered; `none` alone is a run that forced nothing.
+    forced_colors: tuple[str, ...] = (NO_FORCED_COLORS,)
+    #: Whether each measured rendering's picture was kept (`--screenshots`).
+    screenshots: bool = False
 
 
 @dataclass(frozen=True)
 class Comparison:
     """One rendering key, as the reference engine and one other engine laid it out."""
 
-    key: tuple[str, str | None, int, int, str, str]
+    key: tuple[str, str | None, int, int, str, str, int, str]
     reference: str
     other: str
     differences: tuple[Difference, ...]
@@ -165,50 +185,8 @@ def report_document(
         "exit_code": exit_code(results),
         "verdict": _verdict_label(results),
         "facts": asdict(facts),
-        "renderings": [_rendering_record(result) for result in results],
-        "cross_engine": [_comparison_record(comparison) for comparison in comparisons],
-    }
-
-
-def _rendering_record(result: RenderingResult) -> dict[str, object]:
-    """One rendering's entry in the JSON record (its digest is summarized, not kept)."""
-    rendering = result.rendering
-    return {
-        "engine": rendering.engine,
-        "page": rendering.page,
-        "state": rendering.state,
-        "width": rendering.width,
-        "height": rendering.height,
-        "orientation": rendering.orientation,
-        "mode": rendering.mode,
-        "scripts": rendering.scripts,
-        "faults": list(result.faults),
-        "findings": {
-            detector: list(items) for detector, items in result.findings.items()
-        },
-        "verdicts": dict(result.verdicts),
-        "late_shift": late_record(result.late_shift),
-        "motion": motion_record(result.motion),
-        "late_motion": motion_record(result.late_motion),
-    }
-
-
-def _comparison_record(comparison: Comparison) -> dict[str, object]:
-    """One comparison's entry in the JSON record, every difference included."""
-    page, state, width, height, mode, scripts = comparison.key
-    return {
-        "page": page,
-        "state": state,
-        "width": width,
-        "height": height,
-        "mode": mode,
-        "scripts": scripts,
-        "reference": comparison.reference,
-        "other": comparison.other,
-        "summary": {
-            axis: asdict(summary) for axis, summary in comparison.summary.items()
-        },
-        "differences": [[d.path, d.axis, d.delta] for d in comparison.differences],
+        "renderings": [rendering_record(result) for result in results],
+        "cross_engine": [comparison_record(comparison) for comparison in comparisons],
     }
 
 
@@ -275,6 +253,14 @@ def _header(results: Sequence[RenderingResult], facts: RunFacts) -> str:
             f"- Content-Security-Policy meta required: {'yes' if facts.require_csp else 'no'}",
             *isolation_lines(facts.loopback_only, facts.extensions),
             *report_lines(facts.redirects),
+            *hand_off_lines(results),
+            *reduced_motion_lines(results),
+            *zoom_lines(facts.zoom),
+            *forced_colors_lines(facts.forced_colors),
+            *screenshot_lines(
+                taken=facts.screenshots,
+                tiled=sum(len(result.pictures) > 1 for result in results),
+            ),
             f"- Renderings: {len(results)}",
         ]
     )
@@ -481,7 +467,7 @@ def _cross_engine_section(comparisons: Sequence[Comparison], reference: str) -> 
 def _cross_engine_row(
     page: str, other: str, axis: str, summaries: Sequence[AxisSummary]
 ) -> list[str]:
-    """One table row: the largest difference NAMED WITH ITS OWN ELEMENT, then the divergence.
+    """One table row: the largest difference named with its own element, then the divergence.
 
     Pairing the row's maximum with the first divergence alone read as that element moving by
     it: a 248px box difference on a <noscript> wrapper was shown beside a single letter's box.

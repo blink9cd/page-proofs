@@ -10,12 +10,13 @@ One invocation, in order:
 1. **Refuses what it could not measure honestly** (exit 2): no tree to serve (`src/` under
    `--root`, or the folder `--serve` names) or to expect (`--expect`), no pinned Lighthouse
    under `node_modules/.bin`, no Chrome to hand it, or a page not answered with the file on
-   disk. `--runs` below the median floor, a malformed `--url` and a combination of target
-   options that names no single tree are refused at parse time.
+   disk. `--runs` below the median floor, a malformed `--url`, a combination of target
+   options that names no single tree and a `--targets` file naming no pages are refused at
+   parse time. Every run then says which pages it measures, and from where (`src/run_pages.py`).
 2. **Reads the commit the tree is at, then serves that tree on 127.0.0.1**, on a port the
    operating system picks, and confirms every page's bytes against disk, so the tree
    measured is the tree named, never a stale server holding a well-known port. With `--url`
-   it serves nothing: it confirms every page the HOST answers against the `--expect` folder
+   it serves nothing: it confirms every page the host answers against the `--expect` folder
    instead, with the same shared check, and refuses a page the host redirects. The commit is
    read first, so it names the tree as served, and a git that fails is recorded as unknown,
    never as clean. A tree outside any repository (a built site in a scratch folder) is
@@ -81,9 +82,13 @@ import lighthouse_report
 import loopback_site
 import run_facts
 import run_options
+import run_pages
 import run_summary
 import run_target
 import stdio_utf8
+
+# Named here too, where callers and tests have always found them.
+from run_pages import build_schedule, page_slug
 
 _TOOL = Path(__file__).stem
 
@@ -96,12 +101,6 @@ RESULTS_SUBDIR = "lighthouse_runs"
 #: Inside one run's folder: the raw reports, and the summary beside them.
 REPORTS_SUBDIR = "reports"
 SUMMARY_NAME = "summary.json"
-
-#: The pages a run measures when `--pages` names none: the home page, which every site has.
-#: To measure a not-found page as well, pass it by its FILE name (`/404.html`): a static
-#: server answers that with 200, and Lighthouse refuses to audit a page served with an error
-#: status.
-DEFAULT_PAGES = ("/",)
 
 #: Flags on every run. Performance only, since no other category is reported; headless, since
 #: nothing needs a window; no full-page screenshot, which is most of a report's size.
@@ -190,12 +189,21 @@ def build_parser() -> argparse.ArgumentParser:
         help="With --url: the folder holding the bytes the host must serve, such as the "
         "built site of the deployed commit. Every page is confirmed against it first.",
     )
-    parser.add_argument(
+    pages = parser.add_mutually_exclusive_group()
+    pages.add_argument(
+        "--targets",
+        type=Path,
+        default=None,
+        help=f"TOML file whose `{run_pages.PAGES_KEY}` list names the server paths to "
+        "measure, such as a site's own list. Excludes --pages.",
+    )
+    pages.add_argument(
         "--pages",
         nargs="+",
         type=loopback_site.page_path,
-        default=list(DEFAULT_PAGES),
-        help="Server paths to measure.",
+        default=None,
+        help="Server paths to measure. Without this or --targets, the home page "
+        f"alone: {' '.join(run_pages.DEFAULT_PAGES)}",
     )
     parser.add_argument(
         "--presets",
@@ -227,7 +235,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
-    """Parse `argv`, refusing as argparse does a target-option combination no option sees."""
+    """Parse `argv`, refusing what no single option sees; the pages chosen are `page_choice`."""
     parser = build_parser()
     args = parser.parse_args(argv)
     conflict = run_options.option_conflict(
@@ -235,24 +243,13 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     )
     if conflict is not None:
         parser.error(conflict)
+    try:
+        args.page_choice = run_pages.choose_pages(
+            targets=args.targets, pages=args.pages
+        )
+    except run_pages.TargetsError as error:
+        parser.error(str(error))
     return args
-
-
-def build_schedule(
-    pages: Sequence[str], presets: Sequence[str], runs: int
-) -> list[run_summary.Job]:
-    """Every run in order: each round measures every page on every preset once."""
-    return [
-        run_summary.Job(number, page, preset)
-        for number in range(1, runs + 1)
-        for page in pages
-        for preset in presets
-    ]
-
-
-def page_slug(page: str) -> str:
-    """A file-name-safe name for a server path: no slashes, and `home` for the root."""
-    return page.strip("/").replace("/", "_") or "home"
 
 
 def preset_flags(presets: Sequence[str]) -> dict[str, list[str]]:
@@ -374,7 +371,7 @@ def confirm_and_measure(
 
 
 def read_commit(served: Path) -> commit_facts.CommitFacts:
-    """The commit `served` is at, read BEFORE anything is served, and why git failed if it did.
+    """The commit `served` is at, read before anything is served, and why git failed if it did.
 
     Before, because the tree served is the tree at the start: a commit made during a long run
     would otherwise be recorded as the one measured. And a git that fails or hangs then costs
@@ -469,11 +466,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     # often and folded into one result.
     plan = Plan(
         target=target,
-        pages=tuple(dict.fromkeys(args.pages)),
+        pages=tuple(dict.fromkeys(args.page_choice.pages)),
         presets=tuple(dict.fromkeys(args.presets)),
         runs=args.runs,
         timeout=args.timeout,
     )
+    _say(f"pages {' '.join(plan.pages)}, from {args.page_choice.origin}")
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     run_dir: Path = (args.out or root / RESULTS_SUBDIR) / stamp
     commit = read_commit(target.tree)

@@ -88,6 +88,7 @@ python csp_watch/test_csp_watch.py
 python suite_select/test_suite_select.py
 python bounded_run/test_bounded_run.py
 python commit_facts/test_commit_facts.py
+python gecko_home/test_gecko_home.py
 python help_formatter/test_help_formatter.py
 python live_pid_guard/test_live_pid_guard.py
 python loopback_site/test_loopback_site.py

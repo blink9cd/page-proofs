@@ -4,12 +4,16 @@
 request from the first byte, for the page-load detectors (`pass_engine`).
 
 A targets file's `not_found` serves a tree the way GitHub Pages serves a site: a request with no
-file is answered with the site's own 404 page, status 404. A page with no file is then EXPECTED
+file is answered with the site's own 404 page, status 404. A page with no file is then expected
 to answer 404, so that one answer is no finding (`DocumentMiss`): its own document's response,
 and the console line Chromium and WebKit echo it as, each once. Nothing else is excused. A
 subresource such a page cannot have is a finding as on any page, the `--prove` plant among them,
 and so is the document answering any other status. Answering 200 is not judged here: `--serve`
 has already confirmed that the page answers 404 with the not-found file before anything renders.
+
+A page whose script hands the browser on is measured where it lands (`pass_hand_off`), so the
+listeners note each document the main frame asks for, and a request the abandoned document had
+in flight, canceled as it was torn down, is no finding either. Nothing else of it is excused.
 
 Entry point assumptions: Playwright is importable; `Listeners` is attached before the page loads.
 """
@@ -21,6 +25,7 @@ from http import HTTPStatus
 
 import pass_csp
 from pass_checks import Observation, display_url, observation_from
+from pass_hand_off import DocumentTrail, abandoned
 from pass_targets import server_path
 from playwright.sync_api import ConsoleMessage, Page, Request, Response
 from playwright.sync_api import Error as PlaywrightError
@@ -101,8 +106,16 @@ class Listeners:
         self.csp = csp
         self.console_errors: list[str] = []
         self.page_errors: list[str] = []
-        self.http_errors: list[str] = []
+        # Each HTTP finding in the order it came, with the request that failed, if one did:
+        # a canceled one is excused or not once the findings are read, since an engine can
+        # report the cancel before the hand-off that caused it.
+        self._http_errors: list[tuple[str, Request | None]] = []
+        #: Each document the main frame asked for: the page, then any it handed on to.
+        self.trail = DocumentTrail()
+        # Each request sent, with which document was the latest asked for when it was.
+        self._issued_in: dict[Request, int] = {}
         self._miss = DocumentMiss(base_url, missing)
+        page.on("request", self._on_request)
         page.on("console", self._on_console)
         page.on("pageerror", self._on_page_error)
         page.on("response", self._on_response)
@@ -117,13 +130,29 @@ class Listeners:
 
     def _on_response(self, response: Response) -> None:
         if response.status >= 400 and not self._miss.excuses_response(response):
-            self.http_errors.append(
-                f"{response.status} {display_url(response.url, self.base_url)}"
-            )
+            where = display_url(response.url, self.base_url)
+            self._http_errors.append((f"{response.status} {where}", None))
+
+    def _on_request(self, request: Request) -> None:
+        self.trail.saw(request)
+        self._issued_in[request] = self.trail.current
 
     def _on_request_failed(self, request: Request) -> None:
         where = display_url(request.url, self.base_url)
-        self.http_errors.append(f"failed {where} ({request.failure})")
+        self._http_errors.append((f"failed {where} ({request.failure})", request))
+
+    def http_errors(self) -> list[str]:
+        """Every HTTP finding so far, but a request canceled with its abandoned document."""
+        return [
+            finding
+            for finding, failed in self._http_errors
+            if failed is None or not self._abandoned(failed)
+        ]
+
+    def _abandoned(self, request: Request) -> bool:
+        """Whether `request` was canceled as the document that sent it was torn down."""
+        issued_in = self._issued_in.get(request, self.trail.current)
+        return abandoned(issued_in, self.trail, request.failure)
 
     def observation(self, layout: object, *, csp: Sequence[str] = ()) -> Observation:
         """Join a layout probe's record with everything collected so far.
@@ -135,6 +164,6 @@ class Listeners:
             layout,
             console_errors=self.console_errors,
             page_errors=self.page_errors,
-            http_errors=self.http_errors,
+            http_errors=self.http_errors(),
             csp_violations=csp,
         )

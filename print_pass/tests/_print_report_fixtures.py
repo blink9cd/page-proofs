@@ -10,7 +10,7 @@ own suites do. The rasters are real `Raster` values, so the pure readers the rep
 them (dominant shares, ink extent, comparison) run for real.
 
 Entry point assumptions: imported by a suite that `unittest` discovery loaded with this folder
-as its top-level directory, AFTER that suite's bootstrap has put the tool's private `src/` on
+as its top-level directory, after that suite's bootstrap has put the tool's private `src/` on
 the path, which is where every module imported below comes from.
 """
 
@@ -43,7 +43,7 @@ HEIGHT: Final = 20
 GRAY_CHANNELS: Final = 1
 COLOR_CHANNELS: Final = 3
 
-#: Paper, full ink, and a faint gray drawn on ONE pixel: under the 1% floor, yet still ink.
+#: Paper, full ink, and a faint gray drawn on one pixel: under the 1% floor, yet still ink.
 PAPER: Final = 255
 INK: Final = 0
 FAINT: Final = 128

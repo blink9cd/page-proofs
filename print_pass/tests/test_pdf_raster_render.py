@@ -1,4 +1,4 @@
-"""Suite: pdf_raster's renders, through a REAL fake `pdftoppm` on `PATH`.
+"""Suite: pdf_raster's renders, through a real fake `pdftoppm` on `PATH`.
 
 The fake is a Python script whose shebang is this suite's own interpreter, so the subprocess
 boundary is crossed for real while the far side stays scripted: it logs its argv and writes
@@ -26,12 +26,12 @@ from _pdf_raster_fixtures import DPI, gray, ink  # noqa: E402 - beside this modu
 # decorator, which a fuzzing campaign could not override. deadline=None: a per-example
 # wall-clock deadline measures machine load, not correctness.
 settings.register_profile(
-    "fuzz_gate_deterministic",
+    "deterministic",
     derandomize=True,
     deadline=None,
     suppress_health_check=[HealthCheck.too_slow],
 )
-settings.load_profile("fuzz_gate_deterministic")
+settings.load_profile("deterministic")
 
 
 _TIMEOUT = 30.0

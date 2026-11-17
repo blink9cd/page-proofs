@@ -4,7 +4,7 @@
 port the pages are served on) fail, an extension's own included. A page's script could otherwise
 reach whatever else listens on the machine's loopback, a development server or a local API. It
 is implied by an extension (`pass_extension`), and exists on its own so the no-extension
-BASELINE can be measured under the same guard. The served port is known only once the pages are
+baseline can be measured under the same guard. The served port is known only once the pages are
 served, so `Isolation.serving` names it before any engine launches. Each engine has its own
 guard, each measured to fail an off-loopback page request while loopback still loads; what each
 guards beyond that differs:
@@ -14,7 +14,7 @@ guards beyond that differs:
   another loopback port reached nothing); resolves no name but 127.0.0.1
   (`--host-resolver-rules`); sends no UDP that no proxy carries (and an HTTP proxy carries
   none), so WebRTC sends none (measured: a STUN request to a loopback port stopped), and speaks
-  no QUIC; and runs its FULL build (`channel="chromium"`) rather than the headless shell, which
+  no QUIC; and runs its full build (`channel="chromium"`) rather than the headless shell, which
   cannot load an extension, so a baseline is measured in the very build its extension run is;
 - **Firefox** sends every request but the served origin's to such a proxy, loopback's too, and
   lets no add-on bypass it; and has no WebRTC (measured: `RTCPeerConnection` is gone), no
@@ -27,7 +27,7 @@ guards beyond that differs:
   run is guarded for its page's requests off loopback, not its loopback ports or its UDP.
 
 Entry point assumptions: the standard library only, so the CLI can plan a run with no
-Playwright installed; `pass_engine.launch_options` hands these options to each launch.
+Playwright installed; `pass_launch.launch_options` hands these options to each launch.
 """
 
 from __future__ import annotations

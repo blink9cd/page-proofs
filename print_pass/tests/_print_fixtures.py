@@ -52,7 +52,7 @@ FONTS_TEXT = (
     + "EAAAAA+Menlo-Regular                 CID TrueType      Identity-H       yes yes yes      8  0\n"
 )
 
-#: `pdfimages -list`'s two header lines. Its rule is ONE unbroken run, unlike pdffonts'.
+#: `pdfimages -list`'s two header lines. Its rule is one unbroken run, unlike pdffonts'.
 IMAGE_HEADER = "page   num  type   width height color comp bpc  enc interp  object ID x-ppi y-ppi size ratio\n"
 IMAGE_RULE = "--------------------------------------------------------------------------------------------\n"
 
@@ -60,7 +60,7 @@ IMAGE_RULE = "------------------------------------------------------------------
 IMAGE_ROW = "   1     0 image      64    32  icc     3   8  image  no         9  0    64    64  203B 3.3%\n"
 IMAGES_TEXT = IMAGE_HEADER + IMAGE_RULE + IMAGE_ROW
 
-#: pdffonts' `%-36s`: the name column's width, which poppler counts in BYTES.
+#: pdffonts' `%-36s`: the name column's width, which poppler counts in bytes.
 _NAME_BYTES = 36
 
 

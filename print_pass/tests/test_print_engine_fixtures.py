@@ -100,7 +100,7 @@ class UnboundedTests(unittest.TestCase):
                 call("bound", "route.abort home/default", TIMEOUT_S),
                 call("route.abort", "https://example.com/x.png", "blockedbyclient"),
                 call("unbound", "route.abort home/default"),
-                call("page.goto", BASE_URL),  # the first call DIRECTLY in its bound
+                call("page.goto", BASE_URL),  # the first call directly in its bound
                 call("unbound", load),
             ]
         )

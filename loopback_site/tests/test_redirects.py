@@ -2,7 +2,8 @@
 
 `confirm_serves` follows a redirect by default. With `follow_redirects=False` it refuses the page,
 naming its status and never the address the redirect points at, and the not-found check reads a
-redirect as the status it is. Neither reads a malformed `Location` before declining it.
+redirect as the status it is. Neither reads a malformed `Location` before declining it, and
+following one refuses the page without quoting it.
 """
 
 # gate-serves: none (serves only temporary trees built at test time)
@@ -197,3 +198,38 @@ class RedirectTests(unittest.TestCase):
                 message = str(caught.exception)
                 self.assertIn(f"(it answered {status})", message)
                 self.assertNotIn("placeholder-target", message)
+
+    def test_a_followed_redirect_to_a_malformed_address_is_refused_naming_the_page(
+        self,
+    ) -> None:
+        # Followed, urllib parses the address before fetching it, and a malformed one escaped
+        # as a ValueError quoting part of the header. Its chain must not carry it either.
+        for status in _FOLLOWED_STATUSES:
+            with (
+                self.subTest(status=status),
+                _redirect_server(status, _MALFORMED_LOCATION) as base_url,
+            ):
+                with self.assertRaises(loopback_site.SiteServeError) as caught:
+                    loopback_site.confirm_serves(
+                        base_url, self.expected, "/moved", timeout=TIMEOUT
+                    )
+                self.assertIn("/moved", str(caught.exception))
+                for linked in _exception_chain(caught.exception):
+                    self.assertNotIn("placeholder-target", str(linked))
+
+
+def _exception_chain(error: BaseException) -> Iterator[BaseException]:
+    """`error`, then every exception its `__cause__` and `__context__` links reach."""
+    pending: list[BaseException] = [error]
+    seen: set[int] = set()
+    while pending:
+        current = pending.pop()
+        if id(current) in seen:
+            continue
+        seen.add(id(current))
+        yield current
+        pending.extend(
+            linked
+            for linked in (current.__cause__, current.__context__)
+            if linked is not None
+        )

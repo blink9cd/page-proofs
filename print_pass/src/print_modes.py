@@ -14,7 +14,7 @@ stderr, writes no report, and returns `EXIT_CANNOT_MEASURE`. The plans, that cod
 message prefix are `print_plan`'s, since this module imports the PDF readers and the CLI
 imports it only once a run starts.
 
-Every PDF of one run is read with ONE identity, `host_identity()`'s, which also shapes the
+Every PDF of one run is read with one identity, `host_identity()`'s, which also shapes the
 make report: the identity the PDFs were read with is the one their report is scrubbed with.
 An engine's error is printed on stderr and never reaches a file: its first line can name an
 executable's path.

@@ -1,8 +1,8 @@
-// The in-page probe's MOTION half: the stilling both loads' settles run before every poll, so a
+// The in-page probe's motion half: the stilling both loads' settles run before every poll, so a
 // page is measured at rest. It is a bare function expression, as page_probe.js is, and
-// page_probe.js is a function OF it and of the tree walker, page_probe_trees.js: the driver
+// page_probe.js is a function of it and of the tree walker, page_probe_trees.js: the driver
 // (pass_probe.py) and the JS suites' helper alike apply page_probe.js to the two, so an engine
-// still receives ONE function. Given that walker, the probe's configuration and, from the
+// still receives one function. Given that walker, the probe's configuration and, from the
 // late-script load, the list it made, it returns its operations.
 //
 // `stillMotion` brings every animation the page can reach (the document's, and every open
@@ -12,7 +12,7 @@
 // neither touched nor counted. One on another timeline (a scroll-driven one) or at a zero rate
 // does not advance with time, so waiting could never end it and a seek would invent a state: it
 // is left, and counted. With `layoutInertOnly` (the late-script load) so is every animation not
-// PROVABLY layout-inert. A CLOSED root is out of the page's reach, so its motion is neither
+// provably layout-inert. A closed root is out of the page's reach, so its motion is neither
 // stilled nor counted.
 //
 // What a CSS animation moves is known only to the engine's style resolver, which knows the
@@ -20,7 +20,7 @@
 // drives this half through its DevTools session (pass_inert.py): `listMotion` lists the running
 // animations into one array the page keeps, and beside it what the driver must ask the engine;
 // the driver reads the rule applied to each CSS animation asked about; and `stillMotion` stills
-// that SAME array, handed back as `listed`, judging each animation by the names its rule
+// that same array, handed back as `listed`, judging each animation by the names its rule
 // declares, beside it in `declared`.
 /**
  * @param {(tree: Document) => Element[]} reachableElements - page_probe_trees.js: every element
@@ -58,12 +58,12 @@
   const advances = (animation) =>
     animation.timeline === document.timeline && animation.playbackRate !== 0;
 
-  // Every animation the page can reach: the document's own, then each OPEN shadow root's, in
+  // Every animation the page can reach: the document's own, then each open shadow root's, in
   // tree order. Each tree lists only its own: the document's getAnimations() leaves out one
   // targeting an element inside a shadow root, a root's leaves out the roots nested in it, and
   // an element's `getAnimations({ subtree: true })` crosses into none. So every root the
   // probe's walker reaches is asked, and the union counts nothing twice, since each animation is
-  // in exactly one tree's list. A CLOSED root's host reads a null `shadowRoot` to the walker, so
+  // in exactly one tree's list. A closed root's host reads a null `shadowRoot` to the walker, so
   // its motion, and that of any root inside it, is out of reach: the documented limit.
   /** @returns {Animation[]} */
   const reachableAnimations = () =>
@@ -93,12 +93,12 @@
   const allInert = (names) =>
     names.every((key) => LAYOUT_INERT_PROPERTIES.includes(key));
 
-  // Whether `animation` is PROVABLY layout-inert: it names at least one animated property, and
+  // Whether `animation` is provably layout-inert: it names at least one animated property, and
   // every one is layout-inert. A CSS animation's names include `ruleNames`, what its applied rule
   // declares, because Chromium leaves custom properties out of its getKeyframes(), registered or
   // not: a `--m` driving `margin-top` would otherwise read as moving nothing. Its getKeyframes()
   // still counts beside them: a script may have replaced the keyframes the rule gave it. Names
-  // that are not a list are unknown, so NOT inert, and so is naming none: an empty list cannot be
+  // that are not a list are unknown, so not inert, and so is naming none: an empty list cannot be
   // told from one an engine emptied, and an animation that truly moves nothing never changes the
   // layout signature, so leaving it costs the settle nothing.
   /**

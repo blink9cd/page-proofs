@@ -1,4 +1,4 @@
-// The in-page half of print_pass: ONE function the engine evaluates in the page as
+// The in-page half of print_pass: one function the engine evaluates in the page as
 // page.evaluate(source, argument). It is a bare arrow-function expression, not a module,
 // because the driver hands its source text to the engine, which calls the function the text
 // evaluates to. The node suite runs this same file through `vm` for the same reason.
@@ -188,10 +188,10 @@
     }
   };
 
-  // Every animation the page can reach: `tree`'s own list, then every OPEN shadow root's
+  // Every animation the page can reach: `tree`'s own list, then every open shadow root's
   // below it, however deeply nested. In all three engines document.getAnimations() lists
   // none whose target lives inside a shadow root, and a root nested in another is listed by
-  // the inner root alone, so each animation is in exactly one list. A CLOSED root is out of
+  // the inner root alone, so each animation is in exactly one list. A closed root is out of
   // the page's reach (its host's shadowRoot reads null), so its motion is never reported.
   /**
    * @param {Document | ShadowRoot} tree

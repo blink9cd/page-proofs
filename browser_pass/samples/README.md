@@ -1,6 +1,6 @@
 # browser_pass sample
 
-Six small pages, two small scripts and two targets files, to check the tool by hand. From the
+Six small pages, two small scripts and three targets files, to check the tool by hand. From the
 repository root:
 
 ```bash
@@ -20,6 +20,8 @@ targets file.
 flag:
 
 - a link inside a sentence, exempt from the target size;
+- a button drawn smaller than 24px whose tap area is an `::after` box laid over it, placed
+  against the button and 24px or more on each side, which the target size counts;
 - a correctly hidden paragraph;
 - a hidden paragraph held in the layout as `visibility: hidden`, the way a page reserves space
   for something a script reveals later (`site/reveal.js` does reveal it, after the page has
@@ -82,6 +84,95 @@ scripts off and in a state, and otherwise `not measured` outside Chromium. The p
 
 The cross-engine section shows small differences (text wraps differently between engines), and
 that section never changes the exit code.
+
+## The zoomed window
+
+`zoom_targets.toml` holds the clean page and the faulty one at one laptop window, 1280x800,
+marked `zoom_base`: the window a desktop visitor zooms. It has a file of its own because a zoom
+level above 100 renders only from a `zoom_base` viewport, and the main targets file holds a
+phone alone:
+
+```bash
+python browser_pass/browser_pass.py \
+  --targets browser_pass/samples/zoom_targets.toml \
+  --serve browser_pass/samples/site --zoom 100 150 200 400 --prove
+```
+
+That is 2 pages x 4 levels x 2 modes x 2 scripting settings x 3 engines, 96 renderings, and the
+run exits `1`, because the faulty page is faulty. Each level divides the window and multiplies
+the pixel density by the same factor, and the report's facts say
+`- Zoom levels: 100%, 150%, 200%, 400%`:
+
+| Level | Rendered as | Density | Named in the report                       |
+| ----- | ----------- | ------- | ----------------------------------------- |
+| 100   | 1280x800    | 1       | `chromium /clean.html 1280x800 light ...` |
+| 150   | 853x533     | 1.5     | `chromium /clean.html 853x533 @150% ...`  |
+| 200   | 640x400     | 2       | `chromium /clean.html 640x400 @200% ...`  |
+| 400   | 320x200     | 4       | `chromium /clean.html 320x200 @400% ...`  |
+
+- `site/clean.html` reports nothing at any level.
+- `site/faulty.html` reports its faults at every level as the table above says for a wide
+  viewport, where its 600px block fits: no `page_overflow`, and the badge alone past the right
+  edge. At 400% the window is 320px of layout, which the block no longer fits, so those 12
+  renderings, and no other, also report `page_overflow` as
+  `the page is 280px wider than the viewport`, and the block past the right edge beside the
+  badge. That is a fault only zooming brings out, which is what the axis is for.
+- With `--prove`, every plant is `caught` at every level, with the same `n/a` and `not measured`
+  plants as the main sample above. Chromium's late-script load runs zoomed as well.
+- No rendering reports an instrument fault: each engine reads the divided size and the
+  multiplied density back, the fractional 1.5 included.
+
+## Forced colors
+
+Any of the targets files runs in forced colors as well, since the axis needs no key of its own.
+The zoomed window's file is the short one, run in the two engines whose pinned builds force a
+palette:
+
+```bash
+python browser_pass/browser_pass.py \
+  --targets browser_pass/samples/zoom_targets.toml \
+  --serve browser_pass/samples/site \
+  --engines chromium firefox --forced-colors none active --prove
+```
+
+That is 2 pages x 2 modes x 2 forced-colors values x 2 scripting settings x 2 engines, 32
+renderings, and the run exits `1`, because the faulty page is faulty. The report's facts say
+`- Forced colors: none, active`, and each `active` rendering is named for it, as
+`chromium /clean.html 1280x800 light forced-colors scripts-on`.
+
+- Each page reports under `active` exactly what it reports under `none`: forced colors changes
+  paint, and the detectors read layout. Whether the pages are still legible in a forced palette
+  is not something this run says.
+- With `--prove`, every plant is `caught` in the `active` renderings too, with the same `n/a`
+  and `not measured` plants as the main sample above.
+- No rendering reports an instrument fault: each engine's page reads `(forced-colors: active)`
+  back as asked, for both values, and a probe element's author color is replaced under
+  `active` and left alone under `none`.
+- With `--engines` left out, WebKit runs too, 48 renderings, and the run exits `2` instead: the
+  pinned WebKit matches the media query and forces no palette, so each of its 8 `active`
+  renderings is an instrument fault,
+  `forced-colors: the query matches but an author color was not replaced`, while its `none`
+  renderings are measured as ever. The tool's reference records which engines force a palette.
+
+## Pictures
+
+The zoomed window and forced colors are both judged by eye as well as measured, so either run
+above takes `--screenshots`. Added to the forced-colors run, the run folder gains a
+`screenshots` folder holding 32 PNGs, one per rendering, each a full-page picture named for
+its rendering:
+
+- `chromium___2fclean.html__1280x800__light__scripts-on.png` is the clean page as it always
+  looked, and `chromium___2fclean.html__1280x800__light__scripts-on__forced-colors.png`, which
+  sorts beside it, the same page in Chromium's forced palette: the shelf's three gray boxes
+  have lost their ground and are text alone, and the link and the button are in the palette's
+  colors. The faulty page's dark forced-colors picture is white on black, its pink block and
+  its banner's tint gone the same way.
+- Each is taken before the `--prove` plants, so none shows a planted fault.
+- `report.md`'s facts say where they are, and `report.json` records each rendering's
+  `screenshot` path.
+
+Added to the zoomed run, each picture is in device pixels: the 320x200 rendering at 400% is a
+picture 1280 pixels wide.
 
 ## The policy page
 

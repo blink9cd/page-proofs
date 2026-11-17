@@ -172,7 +172,7 @@ class UnverifiableOutTest(_OutCase):
 
     def test_a_git_file_naming_a_folder_that_is_gone_cannot_verify(self) -> None:
         # A pruned linked worktree, or a submodule whose git folder moved, leaves a `.git`
-        # FILE naming nothing. git calls its folder "not a git repository", yet the outer
+        # file naming nothing. git calls its folder "not a git repository", yet the outer
         # work tree holds it, and would stage whatever the run wrote there.
         outer = init_repository(self.root / "outer")
         inner = outer / "sub"
@@ -190,7 +190,7 @@ class UnverifiableOutTest(_OutCase):
 
     def test_the_outside_phrase_counts_only_where_it_opens_a_line(self) -> None:
         # A dangling `.git` file's fatal line names the path it points at, and a path can
-        # hold any words, the "outside" phrase included: only a line OPENING with it is
+        # hold any words, the "outside" phrase included: only a line opening with it is
         # git's answer that no parent is a repository.
         phrase = "fatal: not a git repository (or any of the parent directories)"
         dangling = subprocess.CompletedProcess(

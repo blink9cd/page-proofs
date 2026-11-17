@@ -1,6 +1,6 @@
-"""Grouped suite: endless motion in the late-script load, LIVE in the pinned Chromium.
+"""Grouped suite: endless motion in the late-script load, live in the pinned Chromium.
 
-The late load stills an animation only when it is PROVABLY layout-inert: a seek of one moving
+The late load stills an animation only when it is provably layout-inert: a seek of one moving
 layout would itself be a layout shift, charged to the scripts. What a CSS animation moves is read
 from the `@keyframes` rule the cascade applies to it, which Chromium's style resolver names over
 the load's DevTools session (`pass_inert`), since `getKeyframes()` leaves custom properties out
@@ -60,7 +60,7 @@ p { margin: 0; }
 <body><p>A box that bobs forever.</p><div id="bob"></div><p>Text below it.</p></body></html>
 """
 
-#: The same box moved forever by a CUSTOM property its `margin-top` reads, so the layout beneath
+#: The same box moved forever by a custom property its `margin-top` reads, so the layout beneath
 #: it moves as the bob's does. Chromium leaves custom properties out of a CSS animation's
 #: `getKeyframes()`, so only the `@keyframes` rule says what it moves. Registered, so it moves
 #: every frame rather than flipping halfway; the neighbors' margins are zeroed as the bob's are.
@@ -105,7 +105,7 @@ customElements.define("x-box", class extends HTMLElement {
 </script></body></html>
 """
 
-#: A box in the page's own markup, moved by the CLOSED shadow root it is slotted into.
+#: A box in the page's own markup, moved by the closed shadow root it is slotted into.
 _SLOTTED_PAGE = """<!doctype html><html lang="en"><head><title>slotted</title>DECOY</head>
 <body><p>A box a closed shadow root moves forever.</p><x-slot><div>box</div></x-slot>
 <p>Text below it.</p>
@@ -120,7 +120,7 @@ customElements.define("x-slot", class extends HTMLElement {
 </script></body></html>
 """
 
-#: A box moved by a rule in a sheet the page `@import`s AFTER the decoy, so the cascade applies
+#: A box moved by a rule in a sheet the page `@import`s after the decoy, so the cascade applies
 #: the imported one: imported first, the decoy would be the one that applies (measured).
 _IMPORTED_PAGE = """<!doctype html><html lang="en"><head><title>imported</title>DECOY
 <style>@import url("drift.css");</style><style>#drift { BOX }</style></head>
@@ -254,7 +254,7 @@ def _assert_refused(
     case: unittest.TestCase, outcome: pass_late_load.LateOutcome
 ) -> None:
     """`outcome` refused as still changing, its one animation left running."""
-    # The status first: the defects these guard against MEASURE the page, and it says so here.
+    # The status first: the defects these guard against measure the page, and it says so here.
     case.assertEqual(outcome.late.status, pass_shift.NOT_MEASURED, outcome.late)
     (fault,) = outcome.faults
     case.assertIn(f"still changing after {_REFUSAL_TIMEOUT:g}s", fault)
@@ -277,14 +277,14 @@ class StilledMotionTests(unittest.TestCase):
         self.assertEqual(outcome.motion, Motion(finished=0, paused=1, running=0))
 
     def test_an_endless_transform_is_stilled_and_the_page_measured(self) -> None:
-        # THE REGRESSION THIS STILLING EXISTS FOR. Measured in the pinned Chromium on a real
+        # The regression this stilling exists for. Measured in the pinned Chromium on a real
         # page: every poll read a new signature while no layout shift was recorded and no box
         # moved, so the page was refused as still changing. Stilled, it is measured, at zero.
         outcome = _served(self, {"wagging.html": _WAGGING_PAGE}, timeout=TIMEOUT)
         self._assert_measured_at_rest(outcome)
 
     def test_a_plant_beside_a_stilled_endless_transform_is_still_caught(self) -> None:
-        # The other direction: stilling the wag must not blind the detector to what DOES move.
+        # The other direction: stilling the wag must not blind the detector to what does move.
         outcome = _served(
             self, {"wagging.html": _WAGGING_PAGE}, timeout=TIMEOUT, prove=True
         )
@@ -317,7 +317,7 @@ class RefusedMotionTests(unittest.TestCase):
     def test_an_endless_custom_property_moving_layout_is_left_running_and_refused(
         self,
     ) -> None:
-        # THE REGRESSION FOR READING THE RULE. getKeyframes() names no property for this
+        # The regression for reading the rule. getKeyframes() names no property for this
         # animation, so a probe reading that alone took it to move nothing, stilled it, and
         # charged its seek's layout shift to the scripts as a late-shift finding. Its rule
         # names `--m`, which is not layout-inert, so it is left running and the page refused.
@@ -331,9 +331,9 @@ class RefusedMotionTests(unittest.TestCase):
 
 
 class AppliedRuleTests(unittest.TestCase):
-    """The rule that APPLIES decides, wherever the cascade found it.
+    """The rule that applies decides, wherever the cascade found it.
 
-    THE REGRESSIONS FOR READING THE APPLIED RULE. Each page's document holds a decoy `drift`
+    The regressions for reading the applied rule. Each page's document holds a decoy `drift`
     moving `transform` alone, while the cascade applies a `drift` moving `--m`, which drives the
     box's `margin-top`, from where a search of the page's own sheets cannot reach. A probe that
     took the decoy for proof stilled the box and charged its seek to the scripts.

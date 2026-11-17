@@ -1,6 +1,6 @@
 """Grouped suite: the late-script layout-shift detector's verdicts, pure, with no browser.
 
-What the in-page probe recorded is turned into a score here: only shifts AFTER the held scripts
+What the in-page probe recorded is turned into a score here: only shifts after the held scripts
 were released count, grouped into session windows the way Cumulative Layout Shift groups them.
 A rendering this detector cannot measure says why, and never reads as a clean zero.
 """
@@ -177,9 +177,9 @@ class ShiftRecordTests(unittest.TestCase):
 
 
 class PresentableTests(unittest.TestCase):
-    """Counting starts once the page is PRESENTABLE, which is not always the release.
+    """Counting starts once the page is presentable, which is not always the release.
 
-    The hold normally ends on the page having painted in its own fonts, so the release IS the
+    The hold normally ends on the page having painted in its own fonts, so the release is the
     moment it became presentable and the two are the same instant. They come apart on the one
     path that releases early: a held script the page cannot paint without (`blocking="render"`)
     is let through at once, because no paint will come until it runs. So the release precedes

@@ -6,7 +6,7 @@ the listener hands each `securitypolicyviolation` event straight back to Python 
 binding, where a `CspLog` keeps it. Sending each one out at once is the point: a record kept in
 the page is erased by the next navigation, and a meta refresh is one.
 
-The listener is an init script, so it runs only with the page's scripts ON. With them off an
+The listener is an init script, so it runs only with the page's scripts on. With them off an
 engine runs no init script, and the log stays empty whatever the page violates: a caller must
 report that rendering as not measured, never as clean. `csp_watch.md` has what each engine
 reports there instead.
@@ -185,7 +185,7 @@ class CspLog:
     """Every violation one context's pages reported, in the order they arrived.
 
     A payload the listener could not have sent is an instrument fault. Raising it from `record`
-    alone would lose it: Playwright hands a binding callback's exception back to the PAGE, as
+    alone would lose it: Playwright hands a binding callback's exception back to the page, as
     the binding call's rejection, so it never reaches the code measuring. So the log keeps the
     first fault and raises it from every later read.
 

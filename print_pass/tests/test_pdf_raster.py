@@ -34,12 +34,12 @@ from _pdf_raster_fixtures import DPI, gray, ink  # noqa: E402 - beside this modu
 # decorator, which a fuzzing campaign could not override. deadline=None: a per-example
 # wall-clock deadline measures machine load, not correctness.
 settings.register_profile(
-    "fuzz_gate_deterministic",
+    "deterministic",
     derandomize=True,
     deadline=None,
     suppress_health_check=[HealthCheck.too_slow],
 )
-settings.load_profile("fuzz_gate_deterministic")
+settings.load_profile("deterministic")
 
 
 #: A Letter page at 96 dpi: 8.5 x 11 in.
@@ -101,7 +101,7 @@ class ParsePnmTests(unittest.TestCase):
         self.assertEqual(parse_pnm(data), gray(2, 1, bytes([7, 8])))
 
     def test_pixel_bytes_that_look_like_whitespace_are_pixels(self) -> None:
-        # Exactly ONE whitespace byte ends the header: a raster starting with a newline
+        # Exactly one whitespace byte ends the header: a raster starting with a newline
         # byte (value 10) must keep it as its first pixel.
         self.assertEqual(parse_pnm(b"P5 2 1 255\n\n\x00"), gray(2, 1, b"\n\x00"))
 

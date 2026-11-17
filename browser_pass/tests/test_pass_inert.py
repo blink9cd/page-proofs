@@ -1,4 +1,4 @@
-"""Grouped suite: the late-script load's stilling, reading each CSS animation's APPLIED rule.
+"""Grouped suite: the late-script load's stilling, reading each CSS animation's applied rule.
 
 Chromium's own style resolver says which `@keyframes` rule a CSS animation's keyframes come from
 (`CSS.getMatchedStylesForNode`), wherever the rule sits: a shadow root, closed or open, an

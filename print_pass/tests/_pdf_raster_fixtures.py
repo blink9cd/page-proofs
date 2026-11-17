@@ -1,11 +1,11 @@
 """The fixtures pdf_raster's grouped suites are built on.
 
 Shared across the grouped suites, by import or by inheritance alike. They live here
-rather than inside one suite because a fixture reached ACROSS suites is what makes
+rather than inside one suite because a fixture reached across suites is what makes
 the decomposition honest: the alternative is near-copies that drift, and a drifted
 copy fails in whichever suite touches it first, pointing at the wrong subject.
 
-Every helper is PUBLIC. A leading underscore would claim these are private to one
+Every helper is public. A leading underscore would claim these are private to one
 module, which stopped being true the moment a second suite imported them.
 """
 
@@ -23,12 +23,12 @@ from pdf_raster import InkExtent, Raster, ink_extent  # noqa: E402 - position on
 # decorator, which a fuzzing campaign could not override. deadline=None: a per-example
 # wall-clock deadline measures machine load, not correctness.
 settings.register_profile(
-    "fuzz_gate_deterministic",
+    "deterministic",
     derandomize=True,
     deadline=None,
     suppress_health_check=[HealthCheck.too_slow],
 )
-settings.load_profile("fuzz_gate_deterministic")
+settings.load_profile("deterministic")
 
 
 DPI = 96

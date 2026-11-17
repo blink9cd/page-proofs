@@ -1,4 +1,4 @@
-// The in-page half of csp_watch: ONE function, which csp_watch.install hands the engine as an
+// The in-page half of csp_watch: one function, which csp_watch.install hands the engine as an
 // init script followed by the one call that starts it, so it runs in every document of the
 // context before the document's own scripts do. It is a classic script, not a module, because an
 // init script is evaluated as one; the node suite runs this same file through `vm` for the same

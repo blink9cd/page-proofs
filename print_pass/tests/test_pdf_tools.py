@@ -246,7 +246,7 @@ class ParsePdffontsTests(unittest.TestCase):
         )
 
     def test_a_multibyte_name_padded_by_bytes_still_parses(self) -> None:
-        # Measured: the padding counts bytes, so in characters the later columns shift LEFT.
+        # Measured: the padding counts bytes, so in characters the later columns shift left.
         name = "ABCDEF+Café Sans—Pro"
         row = self.only_font(font_line(name, sub="yes"))
         self.assertEqual(

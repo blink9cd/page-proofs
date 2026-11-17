@@ -7,6 +7,9 @@ the page gets to write into the report. Each helper here keeps the text inside i
 shows it as it came: a reader sees every character but a line break, which a code span would show
 as a space anyway. report.json is written from the same values unescaped.
 
+`name_renderings` is the other half of a report line: how many renderings a finding or a
+motion recurred in, and a handful of them by name.
+
 Entry point assumptions: the standard library and `pass_targets`; imported by the report's
 writers, with this `src/` already on `sys.path`.
 """
@@ -14,6 +17,7 @@ writers, with this `src/` already on `sys.path`.
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import replace
 from typing import Final
 
@@ -28,6 +32,17 @@ _BACKTICKS: Final = re.compile(r"`+")
 #: The characters that open or close an inline construct in plain text, each escaped with a
 #: backslash, the backslash first among them.
 _INLINE_MARKUP: Final = re.compile(r"([\\`*_\[\]<>])")
+
+#: How many renderings a report line names before it counts the rest.
+NAMED_RENDERINGS = 5
+
+
+def name_renderings(labels: Sequence[str]) -> str:
+    """How many renderings `labels` holds, then a handful by name: `2 renderings: a; b`."""
+    count = len(labels)
+    named = "; ".join(labels[:NAMED_RENDERINGS])
+    rest = f"; and {count - NAMED_RENDERINGS} more" if count > NAMED_RENDERINGS else ""
+    return f"{count} rendering{'s' if count != 1 else ''}: {named}{rest}"
 
 
 # fuzz-target

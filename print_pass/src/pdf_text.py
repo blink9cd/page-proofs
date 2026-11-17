@@ -1,7 +1,7 @@
 """Read a PDF's link annotations and metadata with pypdf, and its text layer with pdfminer.
 
 Three readers, each over one file, each turning whatever pypdf or pdfminer raises into a
-`PdfTextError` that names the file by its NAME only. A report quotes these messages, and
+`PdfTextError` that names the file by its name only. A report quotes these messages, and
 a report is meant to be safe to share: the directory a PDF was written into usually sits
 under a home directory, so it never enters a message.
 
@@ -13,7 +13,7 @@ under a home directory, so it never enters a message.
   `/GoToR` or `/Launch` action's file is its URI, as `file:<spec>`.
 - `read_metadata`: the Info dictionary as plain strings, and the raw XMP packet. The
   packet is read straight from the catalog rather than through pypdf's
-  `xmp_metadata`, which PARSES it and raises on malformed XML: a broken packet can
+  `xmp_metadata`, which parses it and raises on malformed XML: a broken packet can
   carry a name or a path as well as a sound one, and must still reach the matcher.
 - `read_text`: pdfminer's text per page, the count of glyphs it could not map to text
   (`(cid:N)`), and which fonts draw each non-ASCII glyph. pdfminer puts a form

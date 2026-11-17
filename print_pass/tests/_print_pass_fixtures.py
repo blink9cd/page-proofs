@@ -9,7 +9,7 @@ lie outside every git repository: the one place `--out` is allowed, and the one 
 case may run `git init`. No case touches the repository it lives in.
 
 Entry point assumptions: imported by a suite that unittest discovery loaded with this folder
-as its top-level directory, AFTER that suite's bootstrap has put the tool's folder and its
+as its top-level directory, after that suite's bootstrap has put the tool's folder and its
 private `src/` on the path, which is where every other module imported below comes from.
 The shared subprocess runner is found by the search below, whatever the suite imported
 first.

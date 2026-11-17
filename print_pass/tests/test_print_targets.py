@@ -31,7 +31,7 @@ from _print_targets_fixtures import (  # noqa: E402 - beside this module, via th
 )
 
 settings.register_profile(
-    "fuzz_gate_deterministic",
+    "deterministic",
     derandomize=True,
     deadline=None,
     # The in-suite example count lives here, never in an `@settings` decorator, over which
@@ -39,7 +39,7 @@ settings.register_profile(
     max_examples=100,
     suppress_health_check=[HealthCheck.too_slow],
 )
-settings.load_profile("fuzz_gate_deterministic")
+settings.load_profile("deterministic")
 
 # The design's own example targets file, verbatim, comments included: the file a reader is
 # shown first must be one the parser accepts.

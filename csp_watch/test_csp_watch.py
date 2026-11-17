@@ -28,9 +28,21 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Final, cast
 
-from hypothesis import given
+from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from playwright.sync_api import BrowserContext, Page
+
+# The deterministic profile, registered here rather than imported from
+# tests/_csp_watch_fuzz_profile.py: a presence check may not search a suite's tests/ subfolder
+# from the folder above, and would then read an import of it as unprofiled. Same settings,
+# registered before any @given.
+settings.register_profile(
+    "deterministic",
+    derandomize=True,
+    deadline=None,
+    suppress_health_check=[HealthCheck.too_slow],
+)
+settings.load_profile("deterministic")
 
 _HERE = Path(__file__).resolve().parent
 _SUITE_DIR = _HERE / "tests"
@@ -81,16 +93,17 @@ _LIST_IMPORTS: Final = (
 #: Bound on that interpreter, which imports the standard library and one module.
 _IMPORT_TIMEOUT_SECONDS: Final = 60.0
 
-# What each grouped file must yield, floored SEPARATELY: an empty or half-failed discovery is
-# otherwise a PASSING run. Restated, not derived: a floor computed from discovery would compare
+# What each grouped file must yield, floored separately: an empty or half-failed discovery is
+# otherwise a passing run. Restated, not derived: a floor computed from discovery would compare
 # discovery against itself and pass for an empty suite.
 _MIN_TESTS_BY_FILE: dict[str, int] = {
     "test_csp_watch_live.py": 15,
     "test_csp_watch_live_setup.py": 20,
     "test_csp_watch_bounds.py": 6,
+    "test_live_worker_fence.py": 3,
 }
 
-# This module's OWN tests, counted exactly and apart from the floors, so no amount of grouped
+# This module's own tests, counted exactly and apart from the floors, so no amount of grouped
 # growth pays for a deleted one.
 _OWN_TESTS = 32
 
@@ -225,7 +238,7 @@ class RecordTest(unittest.TestCase):
             csp_watch.CspLog().record(_SOURCE, list(_WELL_FORMED.values()))
 
     def test_a_refused_payload_is_raised_again_by_every_read_of_the_log(self) -> None:
-        # Playwright hands a callback's exception back to the PAGE, as the binding call's
+        # Playwright hands a callback's exception back to the page, as the binding call's
         # rejection, so the raise in `record` never reaches the measuring code: the log keeps it.
         log = csp_watch.CspLog()
         log.record(_SOURCE, _WELL_FORMED)
@@ -447,7 +460,7 @@ class GroupedSuiteDiscoveryTest(unittest.TestCase):
     """Fail loudly when the grouped suite is lost, or when a test in here is."""
 
     def test_module_load_includes_the_grouped_suites(self) -> None:
-        """Guards the ``load_tests`` WIRING, which a discovery-based check cannot see.
+        """Guards the ``load_tests`` wiring, which a discovery-based check cannot see.
 
         ``loadTestsFromModule`` is what a bare run and a coverage run actually use, and it
         honors ``load_tests``; a guard calling ``_grouped_suite()`` directly would stay green
@@ -461,7 +474,7 @@ class GroupedSuiteDiscoveryTest(unittest.TestCase):
         self.assertGreaterEqual(sum(loaded.values()), sum(_MIN_TESTS_BY_FILE.values()))
 
     def test_grouped_suite_meets_its_own_per_file_floor(self) -> None:
-        """Fail when ONE grouped file has lost tests, or a new file arrives unfloored."""
+        """Fail when one grouped file has lost tests, or a new file arrives unfloored."""
         found_by_file = _tests_by_module(_grouped_suite())
         self.assertEqual(found_by_file.keys(), _MIN_TESTS_BY_FILE.keys())
         for filename, floor in _MIN_TESTS_BY_FILE.items():

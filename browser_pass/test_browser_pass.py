@@ -41,22 +41,27 @@ _SUITE_DIR = _HERE / "tests"
 # Read by AST (suite_select owns the name), never by import.
 SPLIT_SUITE_BY_FILE = True
 
-# What each grouped file must yield, floored SEPARATELY: an empty or half-failed discovery is
-# otherwise a PASSING run, and one combined floor lets a whole small file vanish inside the
+# What each grouped file must yield, floored separately: an empty or half-failed discovery is
+# otherwise a passing run, and one combined floor lets a whole small file vanish inside the
 # growth of a large one. Restated, not derived: a floor computed from discovery would compare
 # discovery against itself and pass for an empty suite.
 _MIN_TESTS_BY_FILE: dict[str, int] = {
+    "test_pass_args.py": 8,
     "test_pass_checks.py": 33,
     "test_pass_cli.py": 31,
     "test_pass_cli_extension.py": 9,
+    "test_pass_cli_forced_colors.py": 9,
+    "test_pass_cli_hand_off_live.py": 1,
     "test_pass_cli_not_found.py": 6,
     "test_pass_cli_redirects.py": 7,
+    "test_pass_cli_screenshots.py": 5,
     "test_pass_cli_states.py": 6,
+    "test_pass_cli_zoom.py": 11,
     "test_pass_csp.py": 40,
     "test_pass_csp_live.py": 5,
     "test_pass_digest.py": 13,
     "test_pass_engine_isolation.py": 9,
-    "test_pass_engine_launch.py": 7,
+    "test_pass_engine_launch.py": 8,
     "test_pass_engine_states.py": 6,
     "test_pass_extension.py": 29,
     "test_pass_extension_guard.py": 11,
@@ -64,35 +69,52 @@ _MIN_TESTS_BY_FILE: dict[str, int] = {
     "test_pass_extension_live.py": 3,
     "test_pass_extension_tabs.py": 18,
     "test_pass_facts.py": 7,
+    "test_pass_forced_colors.py": 30,
+    "test_pass_forced_colors_engine.py": 16,
+    "test_pass_forced_colors_live.py": 13,
+    "test_pass_hand_off.py": 13,
+    "test_pass_hand_off_loads.py": 16,
+    "test_pass_hand_off_live.py": 4,
+    "test_pass_hand_off_proof.py": 5,
     "test_pass_inert.py": 15,
-    "test_pass_late_faults.py": 5,
+    "test_pass_late_faults.py": 7,
+    "test_pass_late_hold.py": 8,
     "test_pass_late_live.py": 13,
-    "test_pass_late_load.py": 10,
+    "test_pass_late_load.py": 17,
     "test_pass_late_motion_live.py": 11,
     "test_guard_expectations.py": 10,
     "test_live_fixtures.py": 22,
     "test_pass_live.py": 10,
     "test_pass_loopback_live.py": 2,
-    "test_pass_markdown.py": 15,
+    "test_pass_markdown.py": 17,
+    "test_pass_matrix.py": 7,
     "test_pass_motion.py": 18,
     "test_pass_not_found.py": 22,
     "test_pass_not_found_live.py": 4,
     "test_pass_probe.py": 3,
-    "test_pass_progress_serve.py": 7,
+    "test_pass_progress_serve.py": 8,
+    "test_pass_records.py": 2,
     "test_pass_redirects.py": 22,
     "test_pass_redirects_live.py": 2,
+    "test_pass_reduced_motion.py": 16,
     "test_pass_report.py": 33,
+    "test_pass_screenshot_tiles.py": 18,
+    "test_pass_screenshots.py": 22,
+    "test_pass_screenshots_engine.py": 15,
+    "test_pass_screenshots_live.py": 7,
     "test_pass_shadow_boxes_live.py": 5,
     "test_pass_shadow_motion_live.py": 6,
     "test_pass_shift.py": 39,
     "test_pass_states.py": 20,
     "test_pass_states_live.py": 3,
-    "test_pass_targets.py": 31,
+    "test_pass_targets.py": 24,
     "test_pass_targets_states.py": 18,
     "test_pass_watchdog.py": 6,
+    "test_pass_zoom.py": 37,
+    "test_pass_zoom_live.py": 6,
 }
 
-# This module's OWN tests, counted exactly and apart from the floors, so no amount of grouped
+# This module's own tests, counted exactly and apart from the floors, so no amount of grouped
 # growth pays for a deleted guard.
 _OWN_GUARD_TESTS = 3
 
@@ -130,7 +152,7 @@ class GroupedSuiteDiscoveryTest(unittest.TestCase):
     """Fail loudly when a grouped suite is lost, or when a guard in here is."""
 
     def test_module_load_includes_the_grouped_suites(self) -> None:
-        """Guards the ``load_tests`` WIRING, which a discovery-based check cannot see.
+        """Guards the ``load_tests`` wiring, which a discovery-based check cannot see.
 
         ``loadTestsFromModule`` is what a bare run and a splitting runner actually use, and it
         honors ``load_tests``; a guard calling ``_grouped_suite()`` directly would stay green
@@ -161,7 +183,7 @@ class GroupedSuiteDiscoveryTest(unittest.TestCase):
             self.assertEqual(_load_this_module(), {f"{__name__}.py": _OWN_GUARD_TESTS})
 
     def test_grouped_suite_meets_its_own_per_file_floor(self) -> None:
-        """Fail when ONE grouped file has lost tests, or a new file arrives unfloored."""
+        """Fail when one grouped file has lost tests, or a new file arrives unfloored."""
         found_by_file = _tests_by_module(_grouped_suite())
         self.assertEqual(found_by_file.keys(), _MIN_TESTS_BY_FILE.keys())
         for filename, floor in _MIN_TESTS_BY_FILE.items():

@@ -1,7 +1,7 @@
 """Name the tree a run measures, and where its pages are fetched from.
 
-Two kinds of run measure the same way and differ only here. A LOOPBACK run serves a folder on
-127.0.0.1 itself: `src/` under `--root`, or the folder `--serve` names. A HOSTED run starts no
+Two kinds of run measure the same way and differ only here. A loopback run serves a folder on
+127.0.0.1 itself: `src/` under `--root`, or the folder `--serve` names. A hosted run starts no
 server: it fetches a copy a real host serves (`--url`), and `--expect` names the local folder
 holding the bytes that host must serve: a built site of the deployed commit. Either way,
 every page is confirmed byte-for-byte against that folder before any run, through the same

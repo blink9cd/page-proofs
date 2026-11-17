@@ -22,6 +22,7 @@ from hypothesis import strategies as st
 _TOOL_DIR: Final = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_TOOL_DIR))
 
+import _csp_watch_fuzz_profile  # noqa: E402, F401 - loads the deterministic profile before any @given
 import csp_watch  # noqa: E402 - the tool folder, via the insert above
 
 #: The listener's own sample cut, read from its text rather than from the module under test.
@@ -89,11 +90,12 @@ class BindingBoundsTest(unittest.TestCase):
         with self.assertRaisesRegex(csp_watch.CspWatchError, "longer than"):
             log.mark()
 
+    # fuzz-explore: violation_from
     @given(
         st.sampled_from([*_URL_SIZED, "sample"]),
         st.integers(min_value=1, max_value=64),
     )
-    def test_fuzz_over_length_values_are_refused(self, key: str, over: int) -> None:
+    def test_over_length_values_are_refused(self, key: str, over: int) -> None:
         limit = csp_watch.SAMPLE_LIMIT if key == "sample" else csp_watch.URL_LIMIT
         with self.assertRaisesRegex(csp_watch.CspWatchError, "longer than"):
             csp_watch.violation_from({**_WELL_FORMED, key: "y" * (limit + over)})

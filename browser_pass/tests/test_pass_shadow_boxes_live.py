@@ -1,10 +1,10 @@
-"""Grouped suite: boxes INSIDE shadow trees, read LIVE by the page-load settle and detectors.
+"""Grouped suite: boxes inside shadow trees, read live by the page-load settle and detectors.
 
 A selector query on the document crosses into no shadow root, so the layout signature and the
-element detectors read the document's elements and every OPEN root's, found recursively through
+element detectors read the document's elements and every open root's, found recursively through
 each host's `shadowRoot`, in Chromium, Firefox and WebKit alike. So a box a script moves forever
 inside an open root keeps the page from settling, and a box past the right edge or a target too
-small to tap inside one is found. A CLOSED root is out of the page's reach (its host's
+small to tap inside one is found. A closed root is out of the page's reach (its host's
 `shadowRoot` reads null), so none of that is seen inside one: the documented limit, pinned here.
 Each page is served alone on loopback; one browser per engine serves the module, each test in a
 fresh context. `_live_fixtures.py` holds the setup.
@@ -166,7 +166,7 @@ class OpenRootTests(unittest.TestCase):
 
 
 class ClosedRootTests(unittest.TestCase):
-    """Inside a CLOSED root, in every engine, nothing is read: the documented limit."""
+    """Inside a closed root, in every engine, nothing is read: the documented limit."""
 
     def test_a_box_a_script_moves_forever_goes_unseen_and_the_page_settles(
         self,

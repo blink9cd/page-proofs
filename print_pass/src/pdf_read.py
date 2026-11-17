@@ -1,4 +1,4 @@
-"""Read a PDF's links, metadata and text in ONE bounded child process per PDF.
+"""Read a PDF's links, metadata and text in one bounded child process per PDF.
 
 pypdf and pdfminer parse a PDF the page or its maker chose. A hostile PDF can make either
 raise an exception no reader expects (measured: pypdf's AttributeError and OverflowError,

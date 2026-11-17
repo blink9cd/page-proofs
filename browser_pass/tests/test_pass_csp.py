@@ -1,7 +1,7 @@
 """Grouped suite: the CSP violation detector, through a browser that records what is asked of it.
 
 `pass_csp` wires the shared `csp_watch` collector into a rendering: installed on a scripts-on
-context before its first page, each distinct violation one finding, the plant made LAST and judged
+context before its first page, each distinct violation one finding, the plant made last and judged
 on the log, and with `--require-csp` a page load declaring no policy a finding of its own. What is
 checked here is that wiring and its order, which a stand-in makes plain: `_csp_fixtures.py`'s
 browser hands out contexts that log every call, and pages that deliver scripted violations

@@ -96,7 +96,7 @@ _GECKO_PRINT_KEYS: Final = MappingProxyType(
 )
 
 #: The one WebDriver Print parameter each PDF sets for itself, as `print_background` is in
-#: Playwright's options: the entry states how EVERY page was printed, so it leaves it out.
+#: Playwright's options: the entry states how every page was printed, so it leaves it out.
 _GECKO_PER_PDF: Final = "background"
 
 #: Decimal places a state's margin in CSS px keeps: a page width's is a whole or half pixel,

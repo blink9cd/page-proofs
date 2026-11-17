@@ -48,12 +48,12 @@ from _pdf_privacy_fixtures import (  # noqa: E402 - beside this module
 # Derandomized so the in-suite run is reproducible; no deadline, because a per-example wall
 # clock measures machine load rather than correctness.
 settings.register_profile(
-    "fuzz_gate_deterministic",
+    "deterministic",
     derandomize=True,
     deadline=None,
     suppress_health_check=[HealthCheck.too_slow],
 )
-settings.load_profile("fuzz_gate_deterministic")
+settings.load_profile("deterministic")
 
 #: An out dir that is not under the fixture home, spelled as the scrub would meet it.
 _OUT: Final = Path("/" + "srv" + "/" + "print-out")

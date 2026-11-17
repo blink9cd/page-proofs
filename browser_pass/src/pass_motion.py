@@ -11,9 +11,9 @@ Seeking inside every poll catches an animation that starts mid-settle, and a see
 box changes the layout signature, so the quiet window restarts from there.
 
 The late-script load settles again, in a load of its own, and its `stillMotion` stills only
-motion PROVABLY layout-inert: a seek of it moves no layout, so nothing is charged to the scripts.
+motion provably layout-inert: a seek of it moves no layout, so nothing is charged to the scripts.
 Any other animation is left running there, and counted so. It stills the same animations as the page
-load did, so its counts are kept and said APART, never added to the page load's: a sum would
+load did, so its counts are kept and said apart, never added to the page load's: a sum would
 count each animation twice.
 
 This module reads that report, sums it over a settle, and says it in the report and on the
@@ -31,8 +31,8 @@ from dataclasses import asdict, dataclass
 from typing import Protocol
 
 from pass_checks import record_mapping, record_whole
-from pass_markdown import code_span, rendering_label
-from pass_targets import Rendering, name_renderings
+from pass_markdown import code_span, name_renderings, rendering_label
+from pass_targets import Rendering
 
 
 @dataclass(frozen=True)
@@ -106,7 +106,7 @@ def tally(total: Motion, poll: Motion) -> Motion:
     """`total` with one more poll's record added.
 
     What was stilled sums: each animation is stilled once, and is no longer running after that,
-    so no poll counts it twice. What was left running is the LATEST poll's, since the animations
+    so no poll counts it twice. What was left running is the latest poll's, since the animations
     left running are counted again on every poll, and what matters is what ran when the settle
     ended.
     """

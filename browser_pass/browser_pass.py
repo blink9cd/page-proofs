@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Render a site's pages across engines, viewports, orientations, modes and scripting, and measure.
 
-The browser pass, committed and repeatable. It REFUSES (exit 2) rather than report a zero it
+The browser pass, committed and repeatable. It refuses (exit 2) rather than report a zero it
 cannot stand behind. The instrument faults that bought that rule are in browser_pass.md.
 
 One invocation, in order:
@@ -16,8 +16,10 @@ One invocation, in order:
    page that is a meta refresh is measured where it points if `redirects` declares it, else refused.
    Without `--serve` it measures the targets file's `base_url`, and the report says the tree is
    unproven.
-3. **Renders** every page at every viewport (phones in portrait AND landscape), light and dark,
-   scripts on and off, in each engine, and runs the eight page-load detectors on each rendering:
+3. **Renders** every page at every viewport (phones in portrait and landscape), light and dark,
+   scripts on and off, in each engine, and at each `--zoom` level above 100 the targets file's
+   `zoom_base` viewport zoomed, and with `--forced-colors active` each of them again in the
+   engine's emulated forced colors, and runs the eight page-load detectors on each rendering:
    four on the layout, three on what the browser reported, and one on what the page's Content
    Security Policy refused. In Chromium with scripts on it loads the page once more, its scripts
    held until the first paint, to catch what a late script moves. Each state renders the same way
@@ -26,6 +28,7 @@ One invocation, in order:
    `--require-csp`, a page as it loads whose markup declares no policy is a finding. With an
    extension option, that engine's every context loads the extension, confirmed before it is
    measured; with `--loopback-only` (implied by an extension) no request leaves 127.0.0.1.
+   With `--screenshots` it keeps a picture of each rendering measured, taken before any plant.
 4. **Records** `report.json` and `report.md` in a new timestamped folder, compares every engine's
    layout with the first engine's, names each page whose motion was stilled before it was
    measured (or left running), prints the verdict, and exits 0 / 1 / 2.
@@ -67,14 +70,19 @@ sys.path.insert(1, str(Path(__file__).resolve().parent.parent / "commit_facts"))
 import commit_facts
 import help_formatter
 import loopback_site
+import pass_args
 import pass_extension
 import pass_facts
+import pass_forced_colors
+import pass_matrix
 import pass_motion
 import pass_progress
 import pass_redirects
 import pass_report
+import pass_screenshots
 import pass_serve
 import pass_targets
+import pass_zoom
 import stdio_utf8
 
 _TOOL = Path(__file__).stem
@@ -116,6 +124,7 @@ class _Engine(Protocol):
         require_csp: bool,
         missing_pages: Set[str],
         isolation: pass_extension.Isolation,
+        screenshots: Path | None,
     ) -> tuple[dict[str, str], list[pass_report.RenderingResult]]: ...
 
 
@@ -137,20 +146,14 @@ class Plan:
     require_csp: bool
     # Each engine's extension, and whether off-loopback requests are refused.
     isolation: pass_extension.Isolation
+    # Whether each measured rendering's picture is kept, in the run's own folder.
+    screenshots: bool
     started: str
 
-
-def _positive_seconds(text: str) -> float:
-    """Parse `--timeout`: a positive number of seconds."""
-    try:
-        value = float(text)
-    except ValueError as error:
-        raise argparse.ArgumentTypeError(
-            f"{text!r} is not a number of seconds"
-        ) from error
-    if value <= 0:
-        raise argparse.ArgumentTypeError("--timeout must be more than 0 seconds")
-    return value
+    @property
+    def run_dir(self) -> Path:
+        """The folder this run writes into: one of its own, named for when it started."""
+        return self.out_dir / self.started
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -182,36 +185,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Folder to serve on loopback and measure; without it, the targets file's base_url.",
     )
-    # Four literal calls rather than a loop over a table: cli_doc_consistency reads each option's
-    # name from its add_argument literal, and a name held in a tuple is invisible to it.
-    parser.add_argument(
-        "--engines",
-        nargs="+",
-        choices=pass_targets.ENGINES,
-        default=list(pass_targets.ENGINES),
-        help="Engines to render in; the first is the reference the others are compared with.",
-    )
-    parser.add_argument(
-        "--orientations",
-        nargs="+",
-        choices=pass_targets.ORIENTATIONS,
-        default=list(pass_targets.ORIENTATIONS),
-        help="Orientations of a rotating (phone) viewport; a fixed viewport always runs.",
-    )
-    parser.add_argument(
-        "--modes",
-        nargs="+",
-        choices=pass_targets.MODES,
-        default=list(pass_targets.MODES),
-        help="Color schemes to render in.",
-    )
-    parser.add_argument(
-        "--scripts",
-        nargs="+",
-        choices=pass_targets.SCRIPTS,
-        default=list(pass_targets.SCRIPTS),
-        help="Scripting on, and off through the engine's own switch.",
-    )
+    pass_args.add_axis_options(parser)
     parser.add_argument(
         "--browsers",
         type=Path,
@@ -228,7 +202,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--timeout",
-        type=_positive_seconds,
+        type=pass_args.positive_seconds,
         default=DEFAULT_TIMEOUT_SECONDS,
         help="Seconds allowed for each step of a page: its load, its settle, each action of a state, "
         "and each wait of the late-script load.",
@@ -238,6 +212,13 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         default=None,
         help="Also plant one fault per detector in every rendering, and fail if one goes uncaught.",
+    )
+    parser.add_argument(
+        "--screenshots",
+        action="store_true",
+        default=None,
+        help="Also keep a full-page PNG of every rendering measured, in a "
+        f"{pass_screenshots.SCREENSHOTS_DIR_NAME}/ folder inside the run folder.",
     )
     parser.add_argument(
         "--require-csp",
@@ -310,6 +291,9 @@ def plan_run(args: argparse.Namespace) -> Plan | str:
     )
     if isinstance(isolation, str):
         return isolation
+    unzoomable = pass_zoom.unzoomable(targets.viewports, args.zoom)
+    if unzoomable is not None:
+        return unzoomable
     try:
         # Asks for no file without a not_found, which a run without --serve never has.
         missing = pass_targets.missing_pages(
@@ -317,12 +301,14 @@ def plan_run(args: argparse.Namespace) -> Plan | str:
         )
     except loopback_site.SiteServeError as error:
         return f"cannot serve {args.serve}: {error}"
-    renderings = pass_targets.expand_matrix(
+    renderings = pass_matrix.expand_matrix(
         targets,
         engines=args.engines,
         orientations=args.orientations,
         modes=args.modes,
         scripts=args.scripts,
+        zoom=args.zoom,
+        forced_colors=args.forced_colors,
     )
     return Plan(
         targets=targets,
@@ -337,15 +323,9 @@ def plan_run(args: argparse.Namespace) -> Plan | str:
         prove=bool(args.prove),
         require_csp=bool(args.require_csp),
         isolation=isolation,
+        screenshots=bool(args.screenshots),
         started=datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ"),
     )
-
-
-def _announce(result: pass_report.RenderingResult) -> None:
-    """Print a rendering as it finishes, but only one with something to say."""
-    line = pass_progress.announcement(result)
-    if line is not None:
-        _say(line)
 
 
 def measure(plan: Plan, engine: _Engine) -> _Measured:
@@ -372,17 +352,20 @@ def measure(plan: Plan, engine: _Engine) -> _Measured:
             timeout=plan.timeout,
             prove=plan.prove,
             scratch=Path(scratch),
-            progress=_announce,
+            progress=pass_progress.announcer(_say),
             states=plan.targets.states,
             require_csp=plan.require_csp,
             missing_pages=plan.missing_pages,
             isolation=plan.isolation,
+            screenshots=pass_screenshots.folder_in(
+                plan.run_dir, wanted=plan.screenshots
+            ),
         )
     return base_url, redirects, versions, results
 
 
 def read_commit(plan: Plan) -> commit_facts.CommitFacts:
-    """The commit the measured tree is at, read BEFORE anything is served, and why git failed.
+    """The commit the measured tree is at, read before anything is served, and why git failed.
 
     Before, because the tree served is the tree at the start: a commit made during a long pass
     would otherwise be recorded as the one measured. And a git that fails or hangs then costs
@@ -421,17 +404,18 @@ def record(
         redirects=redirects,
         loopback_only=plan.isolation.loopback_only,
         extensions=plan.isolation.facts,
+        zoom=pass_zoom.levels_run(plan.renderings),
+        forced_colors=pass_forced_colors.values_run(plan.renderings),
+        screenshots=plan.screenshots,
     )
     comparisons = pass_report.cross_engine(results, reference=plan.reference)
     document = pass_report.report_document(results, comparisons, facts)
     markdown = pass_report.report_markdown(results, comparisons, facts)
-    run_dir = plan.out_dir / plan.started
-    pass_report.write_report(run_dir, document, markdown)
+    pass_report.write_report(plan.run_dir, document, markdown)
     for motion in pass_motion.motion_lines(results):
         _say(motion)
-    _say(
-        f"verdict {document['verdict']}; report: {run_dir / pass_report.MARKDOWN_NAME}"
-    )
+    report = plan.run_dir / pass_report.MARKDOWN_NAME
+    _say(f"verdict {document['verdict']}; report: {report}")
     return pass_report.exit_code(results)
 
 
@@ -465,7 +449,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _measure_and_record(plan, engine)
     except Exception:
         # Nothing is silenced: the traceback is printed in full. What this
-        # catch is for is the EXIT CODE: an escaping exception leaves the interpreter with 1,
+        # catch is for is the exit code: an escaping exception leaves the interpreter with 1,
         # which here means a detector found something, and a run that died found nothing.
         _warn(f"the run could not finish:\n{traceback.format_exc()}")
         return _EXIT_CANNOT_MEASURE

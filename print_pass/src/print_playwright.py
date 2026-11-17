@@ -1,7 +1,7 @@
 """The Playwright boundary: what the engine calls, what it hands across, and which requests may.
 
 The engine never imports Playwright. The CLI passes the real synchronous API in and the suites
-pass a fake, so what the engine may call is named here as `Protocol`s holding ONLY the members
+pass a fake, so what the engine may call is named here as `Protocol`s holding only the members
 it uses. Playwright's own classes satisfy them under mypy with no cast (checked against 1.63),
 so a member the engine starts to use must be added here first.
 
@@ -236,6 +236,9 @@ class BrowserLike(Protocol):
 
     def close(self) -> None:
         """Close the browser and every context in it."""
+
+    def is_connected(self) -> bool:
+        """Whether the browser is still connected: false once it has died or closed."""
 
 
 class BrowserTypeLike(Protocol):

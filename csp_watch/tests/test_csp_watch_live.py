@@ -4,13 +4,16 @@ The unit suite proves what csp_watch asks of an engine; this one proves what the
 report. Two pages, served on loopback from ``fixture/``: ``policy.html`` declares
 ``default-src 'self'`` and carries one ``style`` attribute that policy refuses, and
 ``bare.html`` declares no policy. Per engine it shows that with scripts on the one violation
-arrives through the binding; that with scripts off NOTHING does (the init script never runs,
+arrives through the binding; that with scripts off nothing does (the init script never runs,
 which is why a caller reports that rendering as not measured); that ``policy_of`` reads the
 declared policy, and its absence, either way; and that a plant on the bare page is caught.
 
 Each engine is launched once for its tests, and each test opens a fresh context in it. Firefox
-is launched with its per-user data folders redirected into a scratch folder, so it never reads a
-real profile. With an engine build missing where Playwright will look, the module skips at
+is launched with its whole home redirected into a scratch folder through the shared
+``gecko_home`` (its home, both per-user data folders, and its temporary folder), so it never
+reaches the machine user's own profile or a staged update there; the home is removed once the
+driver stops, before the scratch folder, since macOS locks folders it makes there against a
+plain removal. With an engine build missing where Playwright will look, the module skips at
 setup, naming where it looked and the install command in the skip and in one line on stderr;
 with ``PAGE_PROOFS_REQUIRE_BROWSERS=1`` it fails instead, so a run that must measure the engines
 can never pass with them unmeasured.
@@ -49,8 +52,19 @@ _TOOL_DIR: Final = Path(__file__).resolve().parent.parent
 # distribution: none of the same name can shadow it.
 sys.path.insert(1, str(_TOOL_DIR.parent / "loopback_site"))
 
+# The shared Firefox home, a folder beside this library's own, named rather than searched for,
+# as the loopback server's is above.
+sys.path.insert(1, str(_TOOL_DIR.parent / "gecko_home"))
+
+import gecko_home  # noqa: E402 - a folder beside the library's, via the insert above
 import csp_watch  # noqa: E402 - the tool folder, which the aggregator puts on the path
 import loopback_site  # noqa: E402 - a folder beside the library's, via the insert above
+
+# _FIREFOX_HOME, _firefox_env and _remove_firefox_home mirror browser_pass's
+# pass_firefox_home, kept here because csp_watch does not import browser_pass.
+
+#: The folder in the scratch folder that Firefox's home is redirected into.
+_FIREFOX_HOME: Final = "firefox-home"
 
 #: The two pages the engines load.
 _FIXTURE: Final = Path(__file__).resolve().parent / "fixture"
@@ -229,6 +243,8 @@ def setUpModule() -> None:
         stack.enter_context(mock.patch.dict(os.environ, {_BROWSERS_ENV: str(builds)}))
         _Module.base_url = stack.enter_context(loopback_site.serve_directory(_FIXTURE))
         _Module.scratch = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+        # Unwound before the scratch folder and after the driver, which stops first.
+        stack.callback(_remove_firefox_home, _Module.scratch)
         _Module.playwright = stack.enter_context(sync_playwright())
         _Module.stack = stack.pop_all()
 
@@ -238,18 +254,27 @@ def tearDownModule() -> None:
     _Module.stack.close()
 
 
+# A mirror of browser_pass's pass_firefox_home, as is _remove_firefox_home below.
+def _firefox_env(base: dict[str, str], scratch: Path) -> dict[str, str]:
+    """`base` with Firefox's whole home redirected into `scratch`, the home made first."""
+    return gecko_home.gecko_home_env(
+        base, gecko_home.make_gecko_home(scratch / _FIREFOX_HOME)
+    )
+
+
+def _remove_firefox_home(scratch: Path) -> None:
+    """Remove the Firefox home a launch made in `scratch`, if one did, and nothing else."""
+    root = scratch / _FIREFOX_HOME
+    if os.path.lexists(root):
+        gecko_home.remove_gecko_home(root)
+
+
 def _launch(engine: str) -> Browser:
-    """Launch `engine` headless; Firefox with its per-user data folders in the scratch folder."""
+    """Launch `engine` headless; Firefox with its whole home in the scratch folder."""
     browser_type = getattr(_Module.playwright, engine)
     if engine != "firefox":
         return browser_type.launch(timeout=_TIMEOUT * _MS_PER_SECOND)
-    env = {
-        **os.environ,
-        "MOZ_APP_DATA": str(_Module.scratch / "firefox-app-data"),
-        "MOZ_LOCAL_APP_DATA": str(_Module.scratch / "firefox-local-app-data"),
-    }
-    for folder in ("MOZ_APP_DATA", "MOZ_LOCAL_APP_DATA"):
-        Path(env[folder]).mkdir(parents=True, exist_ok=True)
+    env = _firefox_env(dict(os.environ), _Module.scratch)
     return browser_type.launch(timeout=_TIMEOUT * _MS_PER_SECOND, env=env)
 
 
@@ -296,7 +321,9 @@ class _EngineCase(unittest.TestCase):
 
     def _open(self, *, scripts: bool) -> tuple[csp_watch.CspLog, Page]:
         """A fresh context with the collector installed, scripts on or off, and its page."""
-        context = self.browser.new_context(java_script_enabled=scripts)
+        context = self.browser.new_context(
+            java_script_enabled=scripts, service_workers="block"
+        )
         self.addCleanup(context.close)
         context.set_default_timeout(_TIMEOUT * _MS_PER_SECOND)
         log = csp_watch.install(context)

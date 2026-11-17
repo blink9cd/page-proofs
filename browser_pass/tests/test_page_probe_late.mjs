@@ -2,14 +2,14 @@
 // installs before the page's own code, the hold on the page's scripts, the late-shift plant, and
 // the record the driver reads back.
 //
-// WHAT THIS SUITE COVERS. What the log records and from when: whether the engine reports shifts
+// What this suite covers. What the log records and from when: whether the engine reports shifts
 // at all (one that does not must read as not measured, never as a page that did not move); the
 // moment the page became presentable (painted, then in its own fonts, then two frames on, each
 // step load-bearing for the reasons page_probe.js gives; which scripts the page cannot paint
 // without; and what each shift's sources are called. Where the order of events is the point,
 // the test drives the events in that order and asserts between them.
 //
-// WHAT IS FAKED is page_probe_test_helpers.mjs's header. Here it is mostly the platform: the
+// What is faked is page_probe_test_helpers.mjs's header. Here it is mostly the platform: the
 // paint and layout-shift entries an engine would deliver and the fonts' arrival, which the test
 // hands over one at a time.
 import assert from "node:assert/strict";

@@ -1,12 +1,12 @@
-// The in-page probe's motion half over shadow trees: an animation whose target lives INSIDE a
+// The in-page probe's motion half over shadow trees: an animation whose target lives inside a
 // shadow root is stilled and counted exactly as the document's is, wherever the page can reach
 // that root, and nowhere it cannot.
 //
-// WHAT THIS SUITE COVERS. Where the probe finds its animations. An engine's document lists only
-// its own tree's animations: one targeting an element inside a shadow root is listed by THAT
+// What this suite covers. Where the probe finds its animations. An engine's document lists only
+// its own tree's animations: one targeting an element inside a shadow root is listed by that
 // root's getAnimations() alone, and a root nested in another by the inner root alone. So both
-// settles read the document's list and every OPEN root's, found recursively through each host's
-// `shadowRoot`; each animation is in exactly one list, so nothing is counted twice. A CLOSED
+// settles read the document's list and every open root's, found recursively through each host's
+// `shadowRoot`; each animation is in exactly one list, so nothing is counted twice. A closed
 // root's host reads a null `shadowRoot`, so its motion, and that of any root inside it, is
 // neither stilled nor counted: the documented limit, pinned here so the doc cannot go stale.
 // The late-script load lists a root's animation and asks about its rule by its target inside
@@ -14,7 +14,7 @@
 // animation's state and properties decide is test_page_probe_motion.mjs's and
 // test_page_probe_motion_rules.mjs's: a root's animation goes through those same verdicts.
 //
-// WHAT IS FAKED. The animations, the document's and each root's, as
+// What is faked. The animations, the document's and each root's, as
 // page_probe_motion_helpers.mjs's header says; the roots themselves are jsdom's own.
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -97,7 +97,7 @@ test("a root's animation goes through the verdicts the document's does", () => {
 });
 
 test("motion inside a CLOSED root, or a root nested in one, is neither stilled nor counted", () => {
-  // THE DOCUMENTED LIMIT. An engine's closed root lists its own animations, but its host's
+  // The documented limit. An engine's closed root lists its own animations, but its host's
   // `shadowRoot` reads null to the page, so the probe cannot reach it, nor any root inside it.
   // An open root beside it is still reached.
   const { page } = pageHosting(["closed", "open"]);
@@ -151,7 +151,7 @@ test("the listing holds an open root's running animation, and asks about it by i
 });
 
 test("the late load stills a listed root's animation by the verdict beside it, and no other", () => {
-  // 203's rule holds inside a root: only PROVABLY layout-inert motion is stilled, and a root's
+  // 203's rule holds inside a root: only provably layout-inert motion is stilled, and a root's
   // animation whose rule moves layout is left running and counted, as a document one is.
   const { page } = pageHosting(["host"]);
   const { animations } = rootWith(

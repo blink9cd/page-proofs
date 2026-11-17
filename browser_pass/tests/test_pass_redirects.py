@@ -265,6 +265,40 @@ class RetargetTests(unittest.TestCase):
             [("chromium", "/archive/2026/"), ("webkit", "/archive/2026/")],
         )
 
+    def test_a_pair_listed_apart_in_reduced_motion_is_refused(self) -> None:
+        # Moved, the page's renderings would keep their own preference beside the
+        # destination's: two renderings of one page under one name and one picture.
+        for reduced in ({"/old/"}, {"/new/"}):
+            renderings = [
+                Rendering(
+                    "chromium",
+                    page,
+                    390,
+                    844,
+                    "light",
+                    "on",
+                    reduced_motion=page in reduced,
+                )
+                for page in ("/old/", "/new/")
+            ]
+            with (
+                self.subTest(reduced),
+                self.assertRaisesRegex(
+                    RedirectRefused,
+                    "^/old/ is a meta refresh to /new/, and reduced_motion lists "
+                    "one of the two: list both or neither",
+                ),
+            ):
+                pass_redirects.retarget(renderings, (Redirect("/old/", "/new/"),))
+
+    def test_a_pair_listed_together_is_measured_once_asking_for_less(self) -> None:
+        renderings = [
+            Rendering("chromium", page, 390, 844, "light", "on", reduced_motion=True)
+            for page in ("/old/", "/new/")
+        ]
+        moved = pass_redirects.retarget(renderings, (Redirect("/old/", "/new/"),))
+        self.assertEqual([(r.page, r.reduced_motion) for r in moved], [("/new/", True)])
+
     def test_nothing_followed_changes_nothing(self) -> None:
         renderings = (Rendering("webkit", "/", 390, 844, "dark", "off"),)
         self.assertEqual(pass_redirects.retarget(renderings, ()), renderings)

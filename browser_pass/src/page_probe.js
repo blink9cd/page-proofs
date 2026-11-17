@@ -1,22 +1,23 @@
-// The in-page half of browser_pass: ONE function the driver evaluates in the page as
+// The in-page half of browser_pass: one function the driver evaluates in the page as
 // page.evaluate(source, [op, config]). It is a bare function expression rather than a module
-// because the driver hands its source text to the engine. It is written as a function OF its
+// because the driver hands its source text to the engine. It is written as a function of its
 // motion half, page_probe_motion.js (the stilling both settles run, kept in a file of its own),
-// and of its tree walker, page_probe_trees.js, the one walk every read here and the motion
-// half's make, so an element inside an open shadow root is read wherever the document's are.
-// The driver applies this file to the other two, so the source an engine receives is still one
+// of its tree walker, page_probe_trees.js, the one walk every read here and the motion
+// half's make, so an element inside an open shadow root is read wherever the document's are,
+// and of its tap size, page_probe_taps.js, the size small_target measures a target at. The
+// driver applies this file to the other three, so the source an engine receives is still one
 // function. Every value it shares with the Python side (the plant marker, the planted texts,
 // the missing path, the late-shift log's name) arrives in `config`, so the two sides cannot
 // drift apart. The late-script load's DevTools session calls the same function with a second
 // argument, `listed`: a list the motion half made and the page kept (page_probe_motion.js).
 //
-// It runs with the page's scripts OFF as well as on: the engines still evaluate driver-sent
+// It runs with the page's scripts off as well as on: the engines still evaluate driver-sent
 // code there, which is what keeps a faithful no-script page measurable. So nothing here may wait
 // on a timer or a promise; each operation reads the page and returns at once. The late-script
 // load's operations are the one exception to keeping no state: they run only with scripts on, and
 // share a log in a page global that an init script (`watchShifts`) creates before the page's own
 // code runs.
-(motion, reachableElements) =>
+(motion, reachableElements, tapSize) =>
   ([op, config], listed) => {
     // A box ending within half a pixel of the edge is rounding, not overflow.
     const EDGE_TOLERANCE_PX = 0.5;
@@ -57,7 +58,7 @@
     // The element `node` is laid out inside: the slot it is assigned to, else its parent, else
     // or, at the top of a shadow root, that root's host. This is the route a box takes up the
     // flat tree, so a scroller or an `inert` in a root holds what is slotted into it. A slot in a
-    // CLOSED root is not reported (`assignedSlot` reads null), so the climb stays in the light
+    // closed root is not reported (`assignedSlot` reads null), so the climb stays in the light
     // tree there, as every read stays out of a closed root.
     /**
      * @param {Element} node
@@ -101,7 +102,7 @@
 
     // Content past the right edge is only a defect when nothing between it and <body> scrolls
     // or clips it: a carousel's off-screen slides are inside a scroller by design. <body> and
-    // <html> are deliberately NOT counted: content they clip is content nobody can reach.
+    // <html> are deliberately not counted: content they clip is content nobody can reach.
     const insideScrollerOrClip = (element) => {
       for (
         let node = flatParent(element);
@@ -142,7 +143,7 @@
       return found;
     };
 
-    // Only a VISIBLE leak counts. `hidden="until-found"` renders a box by design, and so does a
+    // Only a visible leak counts. `hidden="until-found"` renders a box by design, and so does a
     // layout-shift reserve: a script-revealed element held as `visibility: hidden` so its space is
     // kept until the reveal. That has a box and paints nothing, which is the point of it.
     const hiddenRendered = () =>
@@ -166,7 +167,9 @@
       return false;
     };
 
-    // A link inside a sentence (display: inline) is exempt, as WCAG exempts it.
+    // A link inside a sentence (display: inline) is exempt, as WCAG exempts it. The size
+    // measured, and reported, is the tap size; the visually-hidden exemption reads the target's
+    // own box, since an overlay on an unseen box is still a box nobody sees.
     const smallTargets = () => {
       const found = [];
       const targets = reachableElements(document).filter((element) =>
@@ -179,10 +182,9 @@
         const box = element.getBoundingClientRect();
         if (box.width <= VISUALLY_HIDDEN_PX || box.height <= VISUALLY_HIDDEN_PX)
           continue;
-        if (Math.min(box.width, box.height) < MIN_TARGET_PX) {
-          found.push(
-            `${describe(element)} ${tenth(box.width)}x${tenth(box.height)}`,
-          );
+        const { width, height } = tapSize(element, box);
+        if (Math.min(width, height) < MIN_TARGET_PX) {
+          found.push(`${describe(element)} ${tenth(width)}x${tenth(height)}`);
         }
       }
       return found;
@@ -211,7 +213,7 @@
         height: "10px",
         display: "block",
       });
-      // Fixed, so it sits past the edge WITHOUT widening the page: the edge detector alone.
+      // Fixed, so it sits past the edge without widening the page: the edge detector alone.
       const edge = plantElement("div", "past_right_edge", {
         position: "fixed",
         left: `${innerWidth + 10}px`,
@@ -223,7 +225,9 @@
       const leak = plantElement("div", "hidden_rendered", { display: "block" });
       leak.hidden = true;
       leak.textContent = "planted";
+      // Static, so no overlay a page lays over its buttons is anchored to it (smallTargets).
       const target = plantElement("button", "small_target", {
+        position: "static",
         display: "block",
         width: "10px",
         height: "10px",
@@ -303,19 +307,19 @@
           log.entries.push(.../** @type {LayoutShift[]} */ (list.getEntries()));
         }).observe({ type: "layout-shift", buffered: true });
       }
-      // WHEN THE PAGE BECAME PRESENTABLE: painted, and then in its own fonts. This is what
+      // When the page became presentable: painted, and then in its own fonts. This is what
       // shifts are counted from, and it is not always the release: a held script the page
       // cannot paint without is released at once, before any paint, so a font swapping in
       // later would be charged to the scripts without this.
       //
-      // `document.fonts.ready` is awaited AFTER the first paint, never before, and the order is
+      // `document.fonts.ready` is awaited after the first paint, never before, and the order is
       // the whole correctness of it: on a document with no layout yet there is no text to match
       // a face to, so that promise resolves immediately and would mark a page presentable before
       // it had drawn anything. Once something is painted, it resolves when the faces that layout
       // asked for have arrived.
       //
-      // TWO FRAMES AFTER THAT, for the reason the late-shift plant below waits two: the promise
-      // resolves when the faces are IN, not when the frame showing them has been drawn, so the
+      // Two frames after that, for the reason the late-shift plant below waits two: the promise
+      // resolves when the faces are in, not when the frame showing them has been drawn, so the
       // swap's own layout shift can still be timestamped after it. Measured: a render-blocking
       // page whose face swapped in scored 0.0027 from the resolution alone, on one run out of
       // two. That is a race, and the flakiest kind, since the reading that looks right is the

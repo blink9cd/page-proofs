@@ -1,8 +1,8 @@
 """The verdicts: the page's own state read back, what it showed, and whether each plant was caught.
 
-NOTHING HERE TRUSTS A SETTING; browser_pass.md records the instrument faults that bought that
-rule. `emulation_faults` compares what was ASKED for with what the page
-itself REPORTS, and any disagreement stops that rendering from being measured at all.
+Nothing here trusts a setting; browser_pass.md records the instrument faults that bought that
+rule. `emulation_faults` compares what was asked for with what the page
+itself reports, and any disagreement stops that rendering from being measured at all.
 `plant_verdicts` tells a detector that missed its fault apart from a fault that was never there.
 
 The two polls take their clock and their pause as arguments, so they are tested without real
@@ -16,6 +16,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
+from pass_reduced_motion import motion_preference_faults
 from pass_targets import Rendering
 
 #: The detector naming what a page's Content Security Policy refused (`pass_csp`).
@@ -165,8 +166,7 @@ def emulation_faults(rendering: Rendering, state: PageState) -> list[str]:
             f"the orientation reads {shown_orientation} for a "
             f"{rendering.width}x{rendering.height} viewport"
         )
-    if state.reduced_motion:
-        faults.append("prefers-reduced-motion reads reduce, asked for no-preference")
+    faults.extend(motion_preference_faults(state.reduced_motion, rendering))
     return faults
 
 
@@ -291,7 +291,7 @@ def plant_verdicts(
 def _caught(detector: str, before: Observation, after: Observation) -> bool:
     """Whether the plant for `detector` shows up in what it reported after planting."""
     if detector == "page_overflow":
-        # The plant sits beyond whatever the page already overflowed by, so it must GROW.
+        # The plant sits beyond whatever the page already overflowed by, so it must grow.
         return after.overflow_px > before.overflow_px
     lists = dict(zip(DETECTORS[1:], _element_and_listener_lists(after)))
     needle = {
@@ -310,6 +310,15 @@ def plant_took_from(raw: object) -> dict[str, bool]:
     """
     record = record_mapping(raw, "plant")
     return {detector: record.get(detector) is True for detector in DETECTORS}
+
+
+def first_line(error: BaseException) -> str:
+    """The first line of `error`'s text, which is where an engine's error says what went wrong.
+
+    An error with no text at all is named by its type, so a fault never ends on a colon.
+    """
+    lines = str(error).strip().splitlines()
+    return lines[0] if lines else f"{type(error).__name__}, with no message"
 
 
 def display_url(url: str, base_url: str) -> str:

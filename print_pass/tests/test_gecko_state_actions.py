@@ -34,6 +34,7 @@ from _gecko_state_fixtures import (  # noqa: E402 - beside this module
 from _print_engine_fixtures import BASE_URL, state, target  # noqa: E402 - as above
 from _print_playwright_fixtures import call, image_dict, probe_dict  # noqa: E402
 from gecko_launch import IsolationBreach  # noqa: E402 - the tool's private src/
+from gecko_reply import TRANSPORT  # noqa: E402 - as above
 from gecko_state import StateJob  # noqa: E402 - as above
 from print_record import EngineError, Problem, StateRecord  # noqa: E402 - as above
 from print_targets import Action, Read  # noqa: E402 - as above
@@ -355,6 +356,32 @@ class PrintMomentTests(ActionCase):
         record = self.run_state(session, self.ticking(print_at_ms=500))
         self.assertEqual(record.load_ms, 300)
         self.assertEqual(record.printed_at_ms, 500)
+
+
+class LostSessionDuringActionsTests(ActionCase):
+    """A session lost inside an action is that action's finding; the next call is exit 2.
+
+    No reply tells a page's own doing from a browser that has gone, so whatever fails inside
+    an action is the action's finding. A browser that has gone fails the read-back of the
+    network that follows, outside the actions, and that is the engine error.
+    """
+
+    def test_a_session_lost_during_a_click_is_the_states_finding(self) -> None:
+        lost = webdriver_error("click", TRANSPORT, "connection refused")
+        session = self.session(clicks=[lost])
+        record = self.run_state(session, self.ticking(_click("#go")))
+        self.assert_stopped(record, 'action did not complete: click "#go"')
+
+    def test_a_lost_session_fails_the_network_read_that_follows(self) -> None:
+        lost = webdriver_error("execute", TRANSPORT, "connection refused")
+        session = self.session(fail={"execute visible": lost, "execute timing": lost})
+        with self.assertRaises(EngineError) as caught:
+            self.run_state(session, self.ticking(_wait_for("#menu")))
+        self.assertEqual(
+            str(caught.exception),
+            "home/default: execute: transport: connection refused",
+        )
+        self.assertIn(call("execute timing"), self.log)
 
 
 class BreachDuringActionsTests(ActionCase):

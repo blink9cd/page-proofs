@@ -4,7 +4,7 @@ Each case runs `main` past its checks into a run. Nothing here launches a browse
 poppler. `run_targets` is replaced by a fake that prints nothing and returns one record per
 state it is handed, and Playwright's entry point by a fake context manager. The readers under
 `read_pdf` and `compare_pdfs` are `_print_report_fixtures.fake_readers`, so both run for real
-over scripted readings, and `report.json` is the real report of those. The site IS served, on
+over scripted readings, and `report.json` is the real report of those. The site is served, on
 loopback, so a case can show the engine was handed the tree `--serve` named. The read and
 compare runs are the sibling `test_print_modes_read.py`'s.
 """

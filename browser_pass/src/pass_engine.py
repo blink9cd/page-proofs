@@ -2,12 +2,17 @@
 
 Each rendering gets a fresh browser context, so no storage, cache or mode choice carries over
 from the last one, and its emulation is set on the engine itself: the viewport, the color scheme,
-reduced motion OFF, and scripting through the engine's own switch. Then, in order:
+no motion preference but on a page the targets file lists under `reduced_motion`
+(`pass_reduced_motion`), scripting through the engine's own switch, forced colors
+(`pass_forced_colors`), and the pixel density, which is 1 for every rendering but a zoomed one,
+whose density is its zoom factor (`pass_zoom`). Then, in order:
 
 1. **Load**, with every console error, uncaught page error, HTTP >= 400 response and failed
    request collected from the first byte (`pass_listeners`: a page with no file is excused its
    own expected 404, and nothing else), and, with scripts on, every Content Security Policy
-   violation, through the collector `pass_csp` puts on the context before its page.
+   violation, through the collector `pass_csp` puts on the context before its page. A page
+   whose script hands the browser on is measured where it lands, once that page has loaded
+   (`pass_hand_off`, `pass_arrival`).
 2. **Settle**: the layout signature is polled until it holds still for a quiet window. At `load`
    a scripted page can still be building itself, and an animation can still be moving. So
    before each poll every animation still running on the document's timeline, in the
@@ -15,24 +20,27 @@ reduced motion OFF, and scripting through the engine's own switch. Then, in orde
    endless one is measured at rest, not in a pause.
 3. **Reach the state**, for a rendering of one (`pass_states`): its actions run in order, then
    the page settles again. Its stored values were set on the context before the load.
-4. **Read the emulation back** from inside the page. Any disagreement with what was asked for
-   is an instrument fault, and the rendering is not measured.
+4. **Read the emulation back** from inside the page, a zoomed rendering's density included,
+   and forced colors in a run that renders them.
+   Any disagreement with what was asked for is an instrument fault, and the rendering is not
+   measured.
 5. **Measure** the four layout detectors and the CSP detector, and take the per-element digest.
+   Then, in a run that renders forced colors, probe the palette (`palette_faults`): its
+   element is in the page a moment, so it waits for the readings, and a fault discards them.
+   Then, in a run that keeps pictures, take this rendering's (`pass_screenshots`): after all
+   it could perturb, before any plant it would show, and a failure is the rendering's fault.
 6. **Prove** (with `--prove`): plant one fault per detector and read every detector again, the
    CSP plant last, so the policy it adds refuses nothing the page restyles while they are read.
+   Steps 2 to 6 are one attempt: a page that hands on during any of them is measured, and
+   proved, again where it lands.
 7. **Load it again for late shifts** (Chromium, scripts on, never a state): in a context of its
    own, so the detectors above are neither slowed nor perturbed: see `pass_late_load`.
 
-**Firefox reads its per-user data folder at startup even when handed a throwaway profile**,
-and on macOS that folder is the machine user's real Firefox profile store. So Firefox is
-launched with that folder, and its local twin, redirected into the run's scratch folder: it
-never touches a real profile. Chromium and WebKit take a throwaway profile from Playwright and need nothing extra.
-
-**An isolation** (`pass_extension`) reaches the engines through `launch` alone: under
-`--loopback-only` each engine is launched with its egress guard, and an engine with an extension
-gets a `pass_extension_launch.PersistentBrowser` in place of a browser, whose every context is a
-fresh persistent launch with the extension confirmed loaded. `render` asks either for its
-contexts the same way, and an extension that did not load is the rendering's instrument fault.
+Each engine is launched by `pass_launch`, once for its whole run of renderings: Firefox with its
+home redirected into the run's scratch folder, which `run_matrix` removes once the driver has
+stopped, never letting a failed removal hide the run's own error, and every engine with what an
+isolation (`pass_extension`) asks of it. `render` asks whatever was launched for its contexts
+the same way, and an extension that did not load is the rendering's instrument fault.
 
 Entry point assumptions: Playwright is importable (the repository's `browser` extra), and
 `PLAYWRIGHT_BROWSERS_PATH` names the folder holding its pinned builds before `run_matrix` starts
@@ -42,23 +50,24 @@ Playwright, which reads it once at startup.
 from __future__ import annotations
 
 import itertools
-import os
 import time
-from collections.abc import Callable, Mapping, Sequence, Set
+from collections.abc import Callable, Sequence, Set
 from dataclasses import replace
+from functools import partial
 from importlib import metadata
 from pathlib import Path
-from typing import Any
 
 import pass_csp
 import pass_probe
+from pass_arrival import measured_where_it_lands
+from pass_bounds import rendering_bound
 from pass_checks import (
-    CSP_VIOLATION,
     Observation,
+    ProbeError,
     emulation_faults,
     findings_of,
+    first_line,
     listener_plants_arrived,
-    merged_findings,
     page_state_from,
     plant_took_from,
     plant_verdicts,
@@ -67,27 +76,25 @@ from pass_checks import (
 )
 from pass_digest import parse_digest
 from pass_extension import NO_ISOLATION, Isolation
-from pass_extension_launch import ExtensionFault, PersistentBrowser, extra_bound
-from pass_guard import guard_options
-from pass_late_load import LateOutcome, measure_late_shift
+from pass_extension_launch import ExtensionFault, extra_bound
+from pass_firefox_home import firefox_home_removed
+from pass_forced_colors import emulation, forced_colors_faults, in_play, palette_faults
+from pass_late_load import late_outcome, with_late_shift
+from pass_launch import EngineError, Launched, launch
 from pass_listeners import Listeners
 from pass_motion import NO_MOTION, Motion, motion_from, tally
-from pass_probe import (
-    MS_PER_SECOND,
-    POLL_INTERVAL_SECONDS,
-    pause,
-    probe,
-)
+from pass_probe import MS_PER_SECOND, POLL_INTERVAL_SECONDS, pause, probe
+from pass_reduced_motion import motion_preference
 from pass_report import RenderingResult
-from pass_shift import LATE_SHIFT, NOT_MEASURED, LateShift, late_findings, not_measured
-from pass_states import run_actions, state_bound, state_for, storage_state
+from pass_screenshots import ScreenshotFault, discard_pictures, picture_bound, take
+from pass_shift import NOT_MEASURED, LateShift
+from pass_states import run_actions, state_for, storage_state
 from pass_targets import Rendering, State, server_path
 from pass_watchdog import Bounder, Watchdog
+from pass_zoom import scale_factor, zoom_faults
 from playwright.sync_api import (
-    Browser,
     BrowserContext,
     Page,
-    Playwright,
     StorageState,
     sync_playwright,
 )
@@ -96,90 +103,13 @@ from playwright.sync_api import Error as PlaywrightError
 #: What a rendering's late-shift record says until its own load has run: never a zero.
 _LATE_NOT_YET = LateShift(NOT_MEASURED, reason="the page load was not measured")
 
-#: What a trackpad Mac shows. A headless Gecko has drawn a CLASSIC 15px scrollbar, which lays a
-#: 390px viewport out at 375; the read-back refuses that either way, and this avoids it.
-_FIREFOX_PREFS: Mapping[str, str | float | bool] = {"ui.useOverlayScrollbars": 1}
-
-#: One rendering's bound, in `--timeout`s plus a margin. Each step may take one `--timeout`, and
-#: the probe calls between them are quick: the page load, its settling, its proof and its CSP
-#: plant's wait, then the late-script load's navigation, its hold until the first paint, the rest
-#: of its load, its wait until the page is presentable, its settling and its proof.
-RENDER_BOUND_TIMEOUTS = 10
-RENDER_BOUND_MARGIN_SECONDS = 30.0
-
 #: A browser that has not closed in this long has wedged.
 CLOSE_BOUND_SECONDS = 60.0
-
-#: What `launch` hands each engine's renderings: a browser, or one launch per context.
-Launched = Browser | PersistentBrowser
-
-
-class EngineError(RuntimeError):
-    """An engine could not be launched, most often because its pinned build is not installed."""
 
 
 def playwright_version() -> str:
     """The installed Playwright's version, as its package metadata records it."""
     return metadata.version("playwright")
-
-
-def rendering_bound(timeout: float, state: State | None = None) -> float:
-    """How long one rendering may take, at `timeout` per step, before it is abandoned.
-
-    A rendering of a `state` is given its steps' time on top (`pass_states.state_bound`).
-    """
-    return (
-        RENDER_BOUND_TIMEOUTS * timeout
-        + RENDER_BOUND_MARGIN_SECONDS
-        + state_bound(state, timeout)
-    )
-
-
-def firefox_env(env: Mapping[str, str], scratch: Path) -> dict[str, str]:
-    """`env` with Firefox's per-user data folders redirected into `scratch`."""
-    return {
-        **env,
-        "MOZ_APP_DATA": str(scratch / "firefox-app-data"),
-        "MOZ_LOCAL_APP_DATA": str(scratch / "firefox-local-app-data"),
-    }
-
-
-def launch_options(engine: str, scratch: Path, isolation: Isolation) -> dict[str, Any]:
-    """Everything `engine` is launched with but its timeout: its own needs, then its guard's."""
-    options = guard_options(engine, isolation)
-    if engine == "firefox":
-        env = firefox_env(os.environ, scratch)
-        for folder in ("MOZ_APP_DATA", "MOZ_LOCAL_APP_DATA"):
-            Path(env[folder]).mkdir(parents=True, exist_ok=True)
-        prefs = {**_FIREFOX_PREFS, **options.get("firefox_user_prefs", {})}
-        options.update(env=env, firefox_user_prefs=prefs)
-    return options
-
-
-def launch(
-    playwright: Playwright,
-    engine: str,
-    *,
-    scratch: Path,
-    timeout: float,
-    isolation: Isolation = NO_ISOLATION,
-) -> Launched:
-    """Launch one engine headless; refuse with the engine's name if it cannot start.
-
-    With an extension for `engine` in `isolation`, nothing launches yet: each context does.
-    """
-    browser_type = getattr(playwright, engine)
-    options = launch_options(engine, scratch, isolation)
-    extension = isolation.extension(engine)
-    if extension is not None:
-        return PersistentBrowser(
-            browser_type, extension, scratch=scratch, timeout=timeout, options=options
-        )
-    try:
-        return browser_type.launch(timeout=timeout * MS_PER_SECOND, **options)
-    except PlaywrightError as error:
-        first_line = str(error).strip().splitlines()[0]
-        raise EngineError(f"cannot launch {engine}: {first_line}") from error
 
 
 def open_context(
@@ -194,10 +124,12 @@ def open_context(
     return browser.new_context(
         viewport={"width": rendering.width, "height": rendering.height},
         color_scheme="dark" if rendering.mode == "dark" else "light",
-        reduced_motion="no-preference",
+        reduced_motion=motion_preference(rendering),
         java_script_enabled=rendering.scripts == "on",
-        device_scale_factor=1,
+        device_scale_factor=scale_factor(rendering.zoom),
+        forced_colors=emulation(rendering.forced_colors),
         storage_state=storage,
+        service_workers="block",  # a route cannot see a page worker's fetches (browser_pass.md)
     )
 
 
@@ -223,8 +155,15 @@ def measure(
     timeout: float,
     prove: bool,
     state: State | None = None,
+    forced_colors_run: bool = False,
+    screenshots: Path | None = None,
 ) -> RenderingResult:
-    """Load, settle, reach `state` if any, read back, measure and (optionally) prove."""
+    """Load, settle, reach `state` if any, read back, measure and (optionally) prove.
+
+    `forced_colors_run` says the run renders forced colors somewhere, so this page is held
+    to the value `rendering` asks for, `none` included. `screenshots` is the folder the
+    rendering's picture is written to (`pass_screenshots`), when the run keeps them.
+    """
     try:
         page.goto(
             base_url + rendering.page,
@@ -233,22 +172,80 @@ def measure(
         )
     except PlaywrightError as error:
         return _faulted(
-            rendering, NO_MOTION, f"the page did not load: {str(error).splitlines()[0]}"
+            rendering, NO_MOTION, f"the page did not load: {first_line(error)}"
         )
+    attempt = partial(
+        _measured_once,
+        page,
+        listeners,
+        rendering,
+        timeout=timeout,
+        prove=prove,
+        state=state,
+        forced_colors_run=forced_colors_run,
+        screenshots=screenshots,
+    )
+    return measured_where_it_lands(
+        page,
+        listeners.trail,
+        base_url,
+        attempt,
+        lambda fault: _faulted(rendering, NO_MOTION, fault),
+        timeout=timeout,
+        discarded=lambda made: discard_pictures(screenshots, made.pictures),
+    )
+
+
+def _measured_once(
+    page: Page,
+    listeners: Listeners,
+    rendering: Rendering,
+    *,
+    timeout: float,
+    prove: bool,
+    state: State | None,
+    forced_colors_run: bool,
+    screenshots: Path | None,
+) -> RenderingResult:
+    """Settle, reach `state`, read back, measure, take the picture and, with `prove`, prove.
+
+    One attempt, the proof inside it: a hand-off during the proof is followed as one during any
+    other reading is, so no verdict is read from, or across, a document the page left.
+    """
     fault, motion = _reach(page, state, timeout=timeout)
     if fault is not None:
         return _faulted(rendering, motion, fault)
     faults = emulation_faults(rendering, page_state_from(probe(page, "state")))
+    faults += zoom_faults(page, rendering)
+    faults += forced_colors_faults(page, rendering, in_play=forced_colors_run)
     if faults:
         return _faulted(rendering, motion, *faults)
     csp = pass_csp.findings(page, listeners.csp)
     before = listeners.observation(probe(page, "layout"), csp=csp)
     digest = parse_digest(probe(page, "digest"))
+    # Only now, every reading taken and no plant in the page yet: a page's own observer
+    # could see the probe's element.
+    unforced = palette_faults(page, rendering, in_play=forced_colors_run)
+    if unforced:
+        return _faulted(rendering, motion, *unforced)
+    try:
+        # The picture too: after everything it could perturb, and before any plant it
+        # would show.
+        pictures = take(page, rendering, screenshots, timeout=timeout)
+    except ScreenshotFault as untaken:
+        return _faulted(rendering, motion, str(untaken))
     verdicts = (
         _prove(page, listeners, before, rendering, timeout=timeout) if prove else {}
     )
     return RenderingResult(
-        rendering, (), findings_of(before), verdicts, digest, _LATE_NOT_YET, motion
+        rendering,
+        (),
+        findings_of(before),
+        verdicts,
+        digest,
+        _LATE_NOT_YET,
+        motion,
+        pictures=pictures,
     )
 
 
@@ -348,6 +345,8 @@ def render(
     state: State | None = None,
     require_csp: bool = False,
     missing: bool = False,
+    forced_colors_run: bool = False,
+    screenshots: Path | None = None,
 ) -> RenderingResult:
     """One rendering in its own context, closed after it whatever happened, then late shifts.
 
@@ -355,6 +354,9 @@ def render(
     With `require_csp`, a page load declaring no policy is a finding (`pass_csp`); a payload its
     CSP collector was sent that the listener never sends is the rendering's instrument fault.
     `missing` says the page has no file, so its own 404 is expected (`pass_listeners`).
+    `forced_colors_run` says the run renders forced colors somewhere: both loads then hold
+    their page to the value asked for. `screenshots` is the folder the page load writes its
+    picture to; the late-script load, the same page in a second context, takes none.
     """
     try:
         context = open_context(
@@ -362,6 +364,8 @@ def render(
         )
     except ExtensionFault as error:
         return _faulted(rendering, NO_MOTION, str(error))
+    # Kept past the load, so a rendering refused by an error still names where it arrived.
+    listeners: Listeners | None = None
     try:
         csp = pass_csp.watch(context, rendering, base_url, require_csp=require_csp)
         page = pass_csp.open_page(context, csp)
@@ -376,60 +380,32 @@ def render(
             timeout=timeout,
             prove=prove,
             state=state,
+            forced_colors_run=forced_colors_run,
+            screenshots=screenshots,
         )
     except pass_csp.CspWatchError as error:
         result = _faulted(rendering, NO_MOTION, pass_csp.csp_fault(error))
+    except ProbeError as error:
+        fault = f"the probe's record could not be read: {error}"
+        result = _faulted(rendering, NO_MOTION, fault)
+    except PlaywrightError as error:
+        fault = f"the page could not be read: {first_line(error)}"
+        result = _faulted(rendering, NO_MOTION, fault)
     finally:
         context.close()
+    if listeners is not None:
+        result = replace(result, arrived=listeners.trail.arrived(base_url))
     if result.faults:
         return result  # not measured, and neither is anything a second load would show
-    return with_late_shift(
-        result,
-        _late_outcome(browser, rendering, base_url, timeout=timeout, prove=prove),
+    late = late_outcome(
+        partial(open_context, browser, rendering),
+        rendering,
+        base_url,
+        timeout=timeout,
+        prove=prove,
+        forced_colors_run=forced_colors_run,
     )
-
-
-def _late_outcome(
-    browser: Launched,
-    rendering: Rendering,
-    base_url: str,
-    *,
-    timeout: float,
-    prove: bool,
-) -> LateOutcome:
-    """The late-script load in a context of its own, or why this rendering gets none."""
-    skipped = not_measured(rendering)
-    if skipped is not None:
-        return LateOutcome(skipped, verdict=skipped.status if prove else None)
-    try:
-        context = open_context(browser, rendering)
-    except ExtensionFault as error:
-        fault = f"{LATE_SHIFT}: {error}"
-        return LateOutcome(LateShift(NOT_MEASURED, reason=fault), (fault,))
-    try:
-        csp = pass_csp.watch(context, rendering, base_url)
-        return measure_late_shift(
-            context, rendering, base_url, timeout=timeout, prove=prove, csp=csp
-        )
-    finally:
-        context.close()
-
-
-def with_late_shift(result: RenderingResult, outcome: LateOutcome) -> RenderingResult:
-    """`result` joined with its late-script load: record, findings, faults, verdict and motion.
-
-    Both loads watch for CSP violations, so what each found is combined, never overwritten.
-    """
-    late = {LATE_SHIFT: late_findings(outcome.late), CSP_VIOLATION: outcome.csp}
-    verdict = {LATE_SHIFT: outcome.verdict} if outcome.verdict else {}
-    return replace(
-        result,
-        faults=result.faults + outcome.faults,
-        findings=merged_findings(result.findings, late),
-        verdicts={**result.verdicts, **verdict},
-        late_shift=outcome.late,
-        late_motion=outcome.motion,
-    )
+    return with_late_shift(result, late)
 
 
 def run_matrix(
@@ -445,6 +421,7 @@ def run_matrix(
     require_csp: bool = False,
     missing_pages: Set[str] = frozenset(),
     isolation: Isolation = NO_ISOLATION,
+    screenshots: Path | None = None,
 ) -> tuple[dict[str, str], list[RenderingResult]]:
     """Every rendering, one browser launch per engine; returns each engine's version too.
 
@@ -452,16 +429,24 @@ def run_matrix(
     `require_csp`, a page load whose markup declares no policy is a finding. A rendering whose
     page's server path is in `missing_pages` has no file, so its own 404 is expected. Each
     engine is launched with `isolation`; one with an extension launches once per context, so
-    its version is read once its renderings have run.
+    its version is read once its renderings have run. With a `screenshots` folder, each
+    measured rendering's picture is written there, and its bound covers that step.
 
     Each rendering, and each browser's close, runs inside `watchdog`'s bound (by default one
     that abandons the run), because the probe's `evaluate` and every `close` take no timeout.
     """
     bounder = watchdog or Watchdog()
     by_name = {state.name: state for state in states}
+    # Once any rendering is active, every one is held to its value, `none` included.
+    forced_colors_run = in_play(renderings)
     versions: dict[str, str] = {}
     results: list[RenderingResult] = []
-    with sync_playwright() as playwright:
+    # The home is removed once every browser and the driver have stopped. Only a Firefox
+    # launch makes one, a launch that failed included: for a run without one it does nothing.
+    with (
+        firefox_home_removed(scratch, EngineError),
+        sync_playwright() as playwright,
+    ):
         for engine, group in itertools.groupby(renderings, key=lambda r: r.engine):
             browser = launch(
                 playwright,
@@ -473,8 +458,10 @@ def run_matrix(
             try:
                 for rendering in group:
                     state = state_for(rendering, by_name)
-                    bound = rendering_bound(timeout, state) + extra_bound(
-                        browser, timeout
+                    bound = (
+                        rendering_bound(timeout, state)
+                        + extra_bound(browser, timeout)
+                        + picture_bound(screenshots, timeout)
                     )
                     with bounder.bound(bound, f"rendering {rendering.label}"):
                         result = render(
@@ -486,6 +473,8 @@ def run_matrix(
                             state=state,
                             require_csp=require_csp,
                             missing=server_path(rendering.page) in missing_pages,
+                            forced_colors_run=forced_colors_run,
+                            screenshots=screenshots,
                         )
                     progress(result)
                     results.append(result)

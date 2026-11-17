@@ -1,7 +1,7 @@
 """Grouped suite: a Firefox state that left loopback, or is not the served page, is refused.
 
 Firefox's non-local guard ends the browser at the first direct connection off loopback, and
-writes why to geckodriver's log, so a state that fails is checked for it FIRST, and the
+writes why to geckodriver's log, so a state that fails is checked for it first, and the
 breach is reported as itself rather than as whatever call the dying browser failed; a state
 that succeeded never is: the guard ends the browser, and a page can write the sentence.
 A request answered off loopback, a document refused off it, a document that is not the

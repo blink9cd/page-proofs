@@ -36,12 +36,12 @@ from _lighthouse_run_fixtures import (  # noqa: E402 - beside this module, via t
 # The deterministic profile, registered at import as the report suite registers it; the
 # reasons for each setting are written there.
 settings.register_profile(
-    "fuzz_gate_deterministic",
+    "deterministic",
     derandomize=True,
     deadline=None,
     suppress_health_check=[HealthCheck.too_slow],
 )
-settings.load_profile("fuzz_gate_deterministic")
+settings.load_profile("deterministic")
 
 
 def _read(report: object) -> dict[str, Any]:

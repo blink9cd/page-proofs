@@ -26,12 +26,12 @@ import print_probe  # noqa: E402 - the tool's private src/, via the insert above
 # `@settings` decorator, which a fuzzing campaign could not override. deadline=None and
 # too_slow suppressed: a busy machine measures load, not correctness.
 settings.register_profile(
-    "fuzz_gate_deterministic",
+    "deterministic",
     derandomize=True,
     deadline=None,
     suppress_health_check=[HealthCheck.too_slow],
 )
-settings.load_profile("fuzz_gate_deterministic")
+settings.load_profile("deterministic")
 
 
 @dataclasses.dataclass(frozen=True)

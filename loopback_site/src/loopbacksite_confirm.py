@@ -122,6 +122,10 @@ NO_REDIRECTS = urllib.request.build_opener(_no_proxy(), _KeepRedirects)
 #: global `urlopen` opener would honor one.
 FOLLOWS_REDIRECTS = urllib.request.build_opener(_no_proxy())
 
+#: Why a followed page is refused when a redirect points at an address urllib cannot parse.
+#: It names the page only: the parse error quotes part of the `Location` header.
+_UNPARSABLE_REDIRECT = "{page}: the server answered a redirect to an unparsable address"
+
 
 def _fetch_any_status(url: str, *, timeout: float) -> tuple[int, bytes]:
     """GET `url`, following no redirect; return its status and body, an error status's included.
@@ -169,7 +173,26 @@ def _fetch_page(
     """GET `url` and return its body, following a redirect only when told to."""
     if not follow_redirects:
         return _fetch_refusing_redirects(url, page, timeout=timeout)
-    with FOLLOWS_REDIRECTS.open(url, timeout=timeout) as reply:
+    followed = _fetch_following(url, timeout=timeout)
+    if followed is None:
+        # Raised here, outside the `except` block, so not even `__context__` carries the header.
+        raise SiteServeError(_UNPARSABLE_REDIRECT.format(page=page))
+    return followed
+
+
+def _fetch_following(url: str, *, timeout: float) -> bytes | None:
+    """GET `url` following redirects; `None` when a redirect's address cannot be parsed.
+
+    urllib's redirect handler parses `Location` before following it, and a malformed address
+    raises a `ValueError` quoting part of the header. It is dropped here, so the caller can
+    refuse the page without that text riding along in an exception chain. The first request's
+    own URL is assumed well formed; a malformed `base_url` is refused the same way.
+    """
+    try:
+        reply = FOLLOWS_REDIRECTS.open(url, timeout=timeout)
+    except ValueError:
+        return None
+    with reply:
         followed: bytes = reply.read()
     return followed
 
@@ -218,7 +241,8 @@ def confirm_serves(
         SiteServeError: the server answered with other bytes, or with another status for a
             page that has no file, so it is serving another tree; without `follow_redirects`,
             it answered with a redirect. Or `page` names a file outside `directory`, refused
-            before anything is read or fetched.
+            before anything is read or fetched. Or, following redirects, it answered a
+            redirect to an address that cannot be parsed.
     """
     expected_file = page_file(directory, page)
     if not_found is not None and not expected_file.is_file():

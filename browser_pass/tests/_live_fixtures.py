@@ -4,7 +4,7 @@
 load and `test_pass_late_motion_live.py` its stilling of motion, `test_pass_shadow_motion_live.py`
 both settles' stilling of motion inside shadow trees, `test_pass_states_live.py` a page reached in
 a state, `test_pass_csp_live.py` the CSP detector, `test_pass_extension_live.py` a page measured
-with an extension and `test_pass_loopback_live.py` one under the egress guard alone, all through the REAL Chromium, Firefox and WebKit builds against
+with an extension and `test_pass_loopback_live.py` one under the egress guard alone, all through the real Chromium, Firefox and WebKit builds against
 `samples/site` or pages of their own, served on loopback. What points
 Playwright at those builds and serves the sample lives here once, and so do the two things that
 keep the launches few: `SharedEngines`, one browser per engine for the tests of a scope, and
@@ -43,8 +43,10 @@ sys.path.insert(1, str(TOOL_DIR.parent / "loopback_site"))
 import loopback_site  # noqa: E402 - a folder beside the tool's, via the insert above
 import pass_engine  # noqa: E402 - the tool's private src/, via the insert above
 import pass_facts  # noqa: E402 - the tool's private src/, via the insert above
+import pass_firefox_home  # noqa: E402 - the tool's private src/, via the insert above
 import pass_late_load  # noqa: E402 - the tool's private src/, via the insert above
 import pass_probe  # noqa: E402 - the tool's private src/, via the insert above
+import pass_screenshots  # noqa: E402 - the tool's private src/, via the insert above
 from pass_extension import NO_ISOLATION, Isolation  # noqa: E402 - the tool's private src/
 from pass_report import RenderingResult  # noqa: E402 - the tool's private src/
 from pass_targets import Rendering, State  # noqa: E402 - the tool's private src/
@@ -170,9 +172,14 @@ setInterval(() => { size = (size % 200) + 1; document.getElementById("grow").sty
 
 
 def scratch(case: unittest.TestCase) -> Path:
-    """A throwaway folder removed when `case` ends."""
+    """A throwaway folder removed when `case` ends, any Firefox home in it removed first.
+
+    Cleanups run last in, first out, so the home goes before the folder: macOS locks folders
+    it makes in a redirected home against the folder's plain removal.
+    """
     folder = tempfile.TemporaryDirectory()
     case.addCleanup(folder.cleanup)
+    case.addCleanup(pass_firefox_home.remove_firefox_home, Path(folder.name))
     return Path(folder.name)
 
 
@@ -325,9 +332,14 @@ class SharedEngines:
         self._bounder = bounder or Watchdog()
 
     def start(self) -> None:
-        """Start the driver, with the scratch folder Firefox's per-user data is sent to."""
+        """Start the driver, with the scratch folder Firefox's home is redirected into.
+
+        The stack unwinds last in, first out: the driver stops, then Firefox's home is removed,
+        then the scratch folder, which macOS's locks on that home would otherwise refuse.
+        """
         with contextlib.ExitStack() as stack:
             self._scratch = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+            stack.callback(pass_firefox_home.remove_firefox_home, self._scratch)
             self._playwright = stack.enter_context(sync_playwright())
             self._stack = stack.pop_all()
 
@@ -353,15 +365,21 @@ class SharedEngines:
         state: State | None = None,
         require_csp: bool = False,
         missing: bool = False,
+        forced_colors_run: bool = False,
+        screenshots: Path | None = None,
     ) -> RenderingResult:
         """`pass_engine.render` in this scope's browser for the rendering's engine, bounded.
 
         `state` is the one `rendering` names, reached before it is measured; `missing` says its
-        page has no file, so its own document's 404 is expected.
+        page has no file, so its own document's 404 is expected; `forced_colors_run` says the
+        run renders forced colors somewhere, so a `none` rendering is held to `none`;
+        `screenshots` is the folder its picture is written to, when one is to be taken.
         """
         browser = self.browser(rendering.engine)
         with self._bounder.bound(
-            pass_engine.rendering_bound(timeout, state), f"rendering {rendering.label}"
+            pass_engine.rendering_bound(timeout, state)
+            + pass_screenshots.picture_bound(screenshots, timeout),
+            f"rendering {rendering.label}",
         ):
             return pass_engine.render(
                 browser,
@@ -372,6 +390,8 @@ class SharedEngines:
                 state=state,
                 require_csp=require_csp,
                 missing=missing,
+                forced_colors_run=forced_colors_run,
+                screenshots=screenshots,
             )
 
     def stop(self) -> None:

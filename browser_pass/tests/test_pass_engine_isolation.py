@@ -87,7 +87,7 @@ class GuardedLaunchTests(_Case):
                 **pass_guard.guard_options("firefox", _GUARDED)["firefox_user_prefs"],
             },
         )
-        self.assertEqual(Path(options["env"]["MOZ_APP_DATA"]).parent, self.root)
+        self.assertTrue(Path(options["env"]["MOZ_APP_DATA"]).is_relative_to(self.root))
 
     def test_webkit_goes_through_the_refusing_proxy(self) -> None:
         self._launch("webkit", _GUARDED)
@@ -150,6 +150,9 @@ class ExtensionLaunchTests(_Case):
         self.assertEqual(options["device_scale_factor"], 1)
         self.assertEqual(options["color_scheme"], "light")
         self.assertEqual(options["reduced_motion"], "no-preference")
+        # Blocking stops the page's own workers, not the extension's (measured in Chromium
+        # 153 under Playwright 1.63), so the persistent context is fenced like every other.
+        self.assertEqual(options["service_workers"], "block")
 
 
 class ExtensionFaultTests(unittest.TestCase):

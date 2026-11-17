@@ -21,6 +21,7 @@ from hypothesis import strategies as st
 _TOOL_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_TOOL_DIR / "src"))
 
+import _browser_pass_fuzz_profile  # noqa: E402, F401 - loads the deterministic profile before any @given
 import pass_extension  # noqa: E402 - the tool's private src/, via the insert above
 import pass_markdown  # noqa: E402 - the tool's private src/, via the insert above
 import pass_report  # noqa: E402 - the tool's private src/, via the insert above
@@ -249,6 +250,21 @@ class RedirectedPageTests(unittest.TestCase):
         span, _, rest = line.removeprefix("- ").partition(", 1 rendering: ")
         self.assertEqual(_span_text(span), re.sub(r"\r\n|[\r\n]", " ", _MOVED.page))
         self.assertIsNone(_BARE_MARKUP.search(rest.partition("rendering: ")[2]))
+
+
+class NameRenderingsTests(unittest.TestCase):
+    """How a report line names several renderings: how many, then a handful by name."""
+
+    def test_names_one_rendering_in_the_singular(self) -> None:
+        self.assertEqual(pass_markdown.name_renderings(["a"]), "1 rendering: a")
+
+    def test_names_up_to_a_handful_and_counts_the_rest(self) -> None:
+        labels = [f"r{n}" for n in range(pass_markdown.NAMED_RENDERINGS + 2)]
+        self.assertEqual(
+            pass_markdown.name_renderings(labels),
+            f"{len(labels)} renderings: r0; r1; r2; r3; r4; and 2 more",
+        )
+        self.assertEqual(pass_markdown.NAMED_RENDERINGS, 5)
 
 
 class ExtensionFactsTests(unittest.TestCase):

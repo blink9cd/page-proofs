@@ -2,8 +2,8 @@
 
 The machine these run on can be heavily loaded, so no test here races the clock. A block
 that must outlive its bound waits on an Event the injected expiry sets, which proves the
-ORDER (the watch fired while the block still ran) however slow the machine is. A block that
-must NOT be expired runs under a bound far longer than the test, and the test then checks
+order (the watch fired while the block still ran) however slow the machine is. A block that
+must not be expired runs under a bound far longer than the test, and the test then checks
 that the watch thread ended without firing: a watch left running would still be alive.
 
 `abandon` ends the process with `os._exit`, which in-process would end the test run too, so

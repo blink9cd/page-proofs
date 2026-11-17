@@ -40,7 +40,7 @@ _FONTS_LOADED: Final = "loaded"
 def running_animations_warning(names: Sequence[str]) -> str:
     """The warning's text for animations `names`, in order, running when the page printed.
 
-    The probe reads the SCREEN's animations, just before the print, and a print stylesheet
+    The probe reads the screen's animations, just before the print, and a print stylesheet
     may lay each one out finished, so the text says what ran and how to check, never that
     the paper caught one mid-way.
     """

@@ -1,13 +1,13 @@
 """The late-script load's stilling: layout-inert motion alone, each CSS animation judged by its rule.
 
-The late load counts layout shifts, so it stills only an animation PROVABLY layout-inert: a seek
+The late load counts layout shifts, so it stills only an animation provably layout-inert: a seek
 of one moving layout would itself be a layout shift, charged to the scripts. The probe judges that
 (`page_probe_motion.js`); what it cannot read for itself is what a CSS animation moves. Chromium
 leaves custom properties out of a CSS animation's `getKeyframes()`, so a `--m` driving
-`margin-top` reads there as moving nothing, and no page script can find the rule that DOES name
+`margin-top` reads there as moving nothing, and no page script can find the rule that does name
 it: a same-named rule it reaches may be a decoy, while the one the cascade applies sits in an
 imported sheet, the target's own shadow root (`:host`), the root it is slotted into (`::slotted`),
-or a CLOSED shadow root. Chromium's own style resolver knows: `CSS.getMatchedStylesForNode`
+or a closed shadow root. Chromium's own style resolver knows: `CSS.getMatchedStylesForNode`
 answers, for a node, the one rule per animation name the cascade applies, with the names each of
 its keyframes declares, custom properties included. The late load runs in Chromium alone, so the
 DevTools session it is asked over lives only there; the page-load settle stills every animation
@@ -21,10 +21,10 @@ but layout-inert properties, or nothing. One whose `getKeyframes()` names anothe
 property is left running whatever its rule adds, and any other animation has no rule, so neither
 is asked about. For each ask, the animation's target, or the pseudo-element of it, is
 resolved to a node and its applied rule read; then the probe's `stillMotion` is called over that
-SAME array, handed the names, one entry per animation, None where nothing was asked. The poll's
+same array, handed the names, one entry per animation, None where nothing was asked. The poll's
 handles are let go however it ends, and the session however the settle does.
 
-THE RACE. Scripts run between any two of those calls, adding and removing animations, so nothing
+The race. Scripts run between any two of those calls, adding and removing animations, so nothing
 here enumerates twice and matches the two by index or name: the names go back beside the array
 they were read from, and the probe judges each animation by the entry beside it. One started
 since the listing is not in the array, so it is left alone, and the next poll lists it; one
@@ -33,20 +33,20 @@ rewriting a `@keyframes` rule between the reading and the stilling, a window as 
 reading of every rule asked for: the probe's union with `getKeyframes()` catches any property but
 a custom one, and the next poll reads the rule anew.
 
-COST. Nothing read is kept from poll to poll, since a script can insert a rule mid-load. So a
+Cost. Nothing read is kept from poll to poll, since a script can insert a rule mid-load. So a
 poll makes a fixed handful of calls, and a handful more for each animation asked about (more for
 a pseudo-element); one not asked about costs it nothing of its own, however many run. A stilled
 animation no longer runs, so after the first poll, what is asked about is what its rule alone
 left running: a custom property moving layout, say.
 
-UNKNOWN IS LEFT RUNNING. A rule not returned, a target or pseudo-element that cannot be placed, a
+Unknown is left running. A rule not returned, a target or pseudo-element that cannot be placed, a
 call the protocol refuses: each leaves that animation's names unknown (None), and the probe leaves
 it running, which costs the page its measurement only if that motion really keeps the layout
 changing. Where no session can be had, every CSS animation's names are unknown. The listing and
 the stilling are the probe's own calls, so a failure there is the run's, as a failing
 `page.evaluate` is.
 
-BOUNDS. `CDPSession.send` takes no timeout, as `page.evaluate` takes none: every call here runs
+Bounds. `CDPSession.send` takes no timeout, as `page.evaluate` takes none: every call here runs
 inside the rendering's watchdog bound (`pass_watchdog`), as every probe call does, and the
 settle's own deadline bounds the polls between them.
 

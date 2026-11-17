@@ -32,12 +32,12 @@ from _lighthouse_run_fixtures import (  # noqa: E402 - beside this module, via t
 # for constants, which under load outlasts the limit that check allows even
 # without a deadline.
 settings.register_profile(
-    "fuzz_gate_deterministic",
+    "deterministic",
     derandomize=True,
     deadline=None,
     suppress_health_check=[HealthCheck.too_slow],
 )
-settings.load_profile("fuzz_gate_deterministic")
+settings.load_profile("deterministic")
 
 
 def _audits(report: dict[str, Any]) -> dict[str, Any]:

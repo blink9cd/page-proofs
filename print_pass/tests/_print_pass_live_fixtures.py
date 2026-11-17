@@ -168,7 +168,7 @@ _BOUND_BESIDE_STATES: Final = 1
 #: 70 some took 30.1 to 30.2 s, and none took longer, up to a load of 161; one whole run
 #: that made two such closes took 83.2 s. A close takes no timeout of its own, so the
 #: engine bounds it at twice the run's `--timeout`, which clears the longest even at the
-#: default. The case raises its timeout all the same for its OUTER bound, a timeout per
+#: default. The case raises its timeout all the same for its outer bound, a timeout per
 #: state and one beside, which a run making two such closes on a loaded machine spends much
 #: of. The case tests that native dark prints like light, not how fast Chrome closes, and
 #: `--timeout` is the tool's own setting for a slow host.
@@ -411,7 +411,7 @@ def chrome_run_bound_seconds() -> float:
 
 
 def redirect_run_bound_seconds() -> float:
-    """The bound on the redirect run: the states it PRINTS, at its own timeout.
+    """The bound on the redirect run: the states it prints, at its own timeout.
 
     The undeclared target's states are never handed to the engine, so only the declared
     target's are counted.

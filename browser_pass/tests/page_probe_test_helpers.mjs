@@ -1,21 +1,22 @@
 // The scaffolding the page_probe suites share: the in-page probe loaded into a jsdom page,
-// with the page's LAYOUT supplied by the test and the browser APIs jsdom lacks stood in.
+// with the page's layout supplied by the test and the browser APIs jsdom lacks stood in.
 //
-// WHAT IS REAL. The DOM, its selectors (`closest`, `matches(":disabled")`), and the computed
+// What is real. The DOM, its selectors (`closest`, `matches(":disabled")`), and the computed
 // style the probe reads: jsdom's cascade answers `display` from its own UA stylesheet (a <div>
 // is block, an <a> inline, a [hidden] element none), `overflow-x` and `visibility` from the
 // page's CSS, `position` from a style attribute. So an exemption the probe makes on a style
 // (a scroller, a visibility-hidden reserve, a link inside a sentence) is exercised by real CSS
-// in the fixture, not by a stated answer. The probe itself is its three files' text, each trimmed
-// as the driver trims it: page_probe.js applied to its motion half, page_probe_motion.js, and its
-// tree walker, page_probe_trees.js, as the driver's PROBE_SOURCE applies them, which makes the
+// in the fixture, not by a stated answer. The probe itself is its four files' text, each trimmed
+// as the driver trims it: page_probe.js applied to its motion half, page_probe_motion.js, its
+// tree walker, page_probe_trees.js, and its tap size, page_probe_taps.js, as the driver's
+// PROBE_SOURCE applies them, which makes the
 // one function an engine receives, called with [op, config]. Each file runs through `vm` under
 // its own path before they are applied, so node's coverage counts each against its own file
 // without the probe becoming a module.
 //
-// WHAT IS STOOD IN, AND WHY. jsdom does no layout: every element reports no client rects and a
+// What is stood in, and why. jsdom does no layout: every element reports no client rects and a
 // zero box, and the viewport, scroll offsets and scroll sizes are fixed or zero. Every detector's
-// "found something" path reads exactly those numbers, so a test STATES the layout it assumes: by
+// "found something" path reads exactly those numbers, so a test states the layout it assumes: by
 // default an element's `data-box` attribute ("x y width height", viewport coordinates), or a
 // `boxOf` function the test passes. An element whose own or a flat-tree ancestor's computed
 // display is none gets no box whatever it states, because an engine gives it none. Four APIs
@@ -26,11 +27,14 @@
 // and `document.timeline`, and each shadow root's `getAnimations`, through
 // page_probe_motion_helpers.mjs, with the animations each of their tests needs. jsdom enforces
 // no Content Security Policy either, so a test that needs a page refusing style attributes
-// stands one in (`refuseStyleAttributes`).
+// stands one in (`refuseStyleAttributes`). Nor does it compute a pseudo-element's style (it
+// answers the element's own, and says so on the console), so a read of `::before` or `::after`
+// gets the style a test's `pseudoOf` states, over the one an engine reports for a pseudo-element
+// that is not generated.
 //
-// WHAT THIS CANNOT PROVE: that an engine reports what these fakes assume. That is the live
+// What this cannot prove: that an engine reports what these fakes assume. That is the live
 // suites' job (test_pass_live.py, test_pass_late_live.py), which run the same source in
-// Chromium, Firefox and WebKit. These suites pin the DECISIONS the probe makes over those
+// Chromium, Firefox and WebKit. These suites pin the decisions the probe makes over those
 // numbers (exemptions, thresholds, de-duplication, names, ordering) on every test run.
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -41,10 +45,11 @@ import { JSDOM, VirtualConsole } from "jsdom";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
-/** The probe's three files: each is evaluated under its own name, so coverage counts it there. */
+/** The probe's four files: each is evaluated under its own name, so coverage counts it there. */
 const PROBE_PATH = path.join(HERE, "..", "src", "page_probe.js");
 const MOTION_PATH = path.join(HERE, "..", "src", "page_probe_motion.js");
 const TREES_PATH = path.join(HERE, "..", "src", "page_probe_trees.js");
+const TAPS_PATH = path.join(HERE, "..", "src", "page_probe_taps.js");
 
 /**
  * The function expression the probe file at `file` holds, evaluated in `context`: its text
@@ -163,6 +168,34 @@ function fakeLayout(window, { boxOf, viewport, scroll, root }) {
 }
 
 /**
+ * The computed style an engine reports for a `::before` or `::after` that is not generated:
+ * no content, so no box, and every size `auto`.
+ */
+export const NO_PSEUDO = Object.freeze({
+  content: "none",
+  display: "inline",
+  position: "static",
+  width: "auto",
+  height: "auto",
+  visibility: "visible",
+  pointerEvents: "auto",
+});
+
+/**
+ * Answer a pseudo-element's computed style with what `pseudoOf` states for it, laid over
+ * NO_PSEUDO; an element's own style is still jsdom's real cascade.
+ * @param {Window} window
+ * @param {(element: Element, pseudo: string) => object | null} pseudoOf
+ */
+function fakePseudoStyles(window, pseudoOf) {
+  const ownStyle = window.getComputedStyle.bind(window);
+  window.getComputedStyle = (element, pseudo) =>
+    pseudo
+      ? { ...NO_PSEUDO, ...(pseudoOf(element, pseudo) ?? {}) }
+      : ownStyle(element);
+}
+
+/**
  * Stand in the platform APIs jsdom lacks, and return the handles a test drives them by.
  * Paint entries are kept in one list, delivered to paint observers and read back by
  * performance.getEntriesByType alike, so the two views of a paint cannot disagree.
@@ -249,6 +282,8 @@ function fakePlatform(window, { matching, layoutShifts }) {
  * @param {string} [options.head] - Markup for <head>: styles and scripts.
  * @param {string} [options.body] - Markup for <body>.
  * @param {(element: Element) => Box | null} [options.boxOf] - The layout the test assumes.
+ * @param {(element: Element, pseudo: string) => object | null} [options.pseudoOf] - The style
+ *   each `::before` / `::after` computes to, over NO_PSEUDO; by default none is generated.
  * @param {{width: number, height: number}} [options.viewport]
  * @param {{x: number, y: number}} [options.scroll]
  * @param {{scrollWidth?: number, scrollHeight?: number, clientWidth?: number}} [options.root]
@@ -259,6 +294,7 @@ export function loadProbe({
   head = "",
   body = "",
   boxOf = boxFromAttribute,
+  pseudoOf = () => null,
   viewport = VIEWPORT,
   scroll = { x: 0, y: 0 },
   root = {},
@@ -280,13 +316,19 @@ export function loadProbe({
   );
   const { window } = dom;
   fakeLayout(window, { boxOf, viewport, scroll, root });
+  fakePseudoStyles(window, pseudoOf);
   const platform = fakePlatform(window, { matching, layoutShifts });
   const context = dom.getInternalVMContext();
   const motion = evaluateFile(MOTION_PATH, context);
   const reachableElements = evaluateFile(TREES_PATH, context);
-  // The composition PROBE_SOURCE states as text: the probe applied to its motion half and its
-  // tree walker.
-  const probe = evaluateFile(PROBE_PATH, context)(motion, reachableElements);
+  const tapSize = evaluateFile(TAPS_PATH, context);
+  // The composition PROBE_SOURCE states as text: the probe applied to its motion half, its tree
+  // walker and its tap size.
+  const probe = evaluateFile(PROBE_PATH, context)(
+    motion,
+    reachableElements,
+    tapSize,
+  );
   return {
     window,
     document: window.document,

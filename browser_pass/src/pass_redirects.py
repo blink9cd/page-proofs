@@ -2,7 +2,7 @@
 
 A page whose markup is a 0-second `<meta http-equiv="refresh">` navigates away as it loads, so a
 browser told to measure it evaluates script in a page being torn down, and the run dies. Such a
-page is read over loopback BEFORE any browser opens it, and:
+page is read over loopback before any browser opens it, and:
 
 - listed in the targets file's `redirects`, it must refresh at once to a page the same server
   serves, and that page is measured in its place: the year page an archive stub points at, say,
@@ -157,7 +157,7 @@ def _followed_to(page: str, refresh: Refresh | None, served: Served) -> Redirect
             f"{page} is listed in redirects but refreshes after {refresh.delay:g} seconds, "
             "not at once"
         )
-    destination = _same_origin_page(refresh.destination, served.base_url)
+    destination = same_origin_page(refresh.destination, served.base_url)
     if destination is None:
         raise RedirectRefused(
             f"{page} is a meta refresh to {refresh.destination}, off the served site"
@@ -180,8 +180,12 @@ def _followed_to(page: str, refresh: Refresh | None, served: Served) -> Redirect
     return Redirect(page, destination)
 
 
-def _same_origin_page(url: str, base_url: str) -> str | None:
-    """`url` as a page of `base_url`'s server (path, query, fragment), or None when off it."""
+def same_origin_page(url: str, base_url: str) -> str | None:
+    """`url` as a page of `base_url`'s server (path, query, fragment), or None when off it.
+
+    The served site's one rule: a declared meta refresh and a script's hand-off
+    (`pass_hand_off.hand_off_fault`) are both followed only on it.
+    """
     parts = urlsplit(url)
     if (parts.scheme, parts.netloc) != urlsplit(base_url)[:2]:
         return None
@@ -196,13 +200,35 @@ def retarget(
     """Each rendering of a followed page moved to its destination, every rendering once.
 
     A destination the targets file lists as well would otherwise be measured twice.
+
+    Raises:
+        RedirectRefused: a page and its destination, both listed, are listed apart in
+            `reduced_motion`, which would leave two renderings of the destination, each
+            with its own preference, under one name and one picture.
     """
+    redirects = tuple(redirects)
     destinations = {redirect.page: redirect.destination for redirect in redirects}
-    moved = (
+    moved = tuple(
         replace(r, page=destinations.get(server_path(r.page), r.page))
         for r in renderings
     )
+    _refuse_split_motion(moved, redirects)
     return tuple(dict.fromkeys(moved))
+
+
+def _refuse_split_motion(
+    moved: Sequence[Rendering], redirects: Sequence[Redirect]
+) -> None:
+    """Refuse a followed pair whose renderings, moved, ask for two motion preferences."""
+    asked: dict[str, set[bool]] = {}
+    for rendering in moved:
+        asked.setdefault(rendering.page, set()).add(rendering.reduced_motion)
+    for redirect in redirects:
+        if len(asked.get(redirect.destination, ())) > 1:
+            raise RedirectRefused(
+                f"{redirect.page} is a meta refresh to {redirect.destination}, and "
+                "reduced_motion lists one of the two: list both or neither"
+            )
 
 
 def report_lines(redirects: Sequence[Redirect]) -> list[str]:

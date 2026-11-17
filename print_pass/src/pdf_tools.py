@@ -8,10 +8,10 @@ printed, so they are tested, and fuzzed, on captured output alone.
 
 Measured traps (poppler 26.08) shape the reading:
 
-- Dates are read RAW (`pdfinfo -rawdates`). Plain `pdfinfo` DISPLAYS a date converted to the
+- Dates are read raw (`pdfinfo -rawdates`). Plain `pdfinfo` displays a date converted to the
   local zone, which is not what the file stores. Only a date's class is kept here (`utc`,
   `local offset (withheld)` or `unparsed`), never its value.
-- `pdffonts` pads its name column to 36 BYTES and lets a longer name overflow it, so in
+- `pdffonts` pads its name column to 36 bytes and lets a longer name overflow it, so in
   characters every later column moves from row to row: right after a long name, left after a
   multibyte one. Columns are located from the dashed rule, then re-anchored on each row.
 - An object with no number of its own gets one token where `num gen` would be: `[inline]`
@@ -146,7 +146,7 @@ class PageSize:
 class PdfInfo:
     """What `pdfinfo -rawdates` says about a document.
 
-    `fields` holds EVERY printed field, raw, for the privacy matcher alone; the report reads
+    `fields` holds every printed field, raw, for the privacy matcher alone; the report reads
     the typed attributes. `dates` maps each Info date present to its class, never its value.
     """
 

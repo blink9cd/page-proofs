@@ -8,10 +8,10 @@ arrived, the print moment waited for, one last read-back, then one PDF or two (b
 off, then on) from that same load. Its record says what each step saw.
 
 A state that cannot go on stops with one finding and no PDF (an action that does not
-complete, a probe that raises), and the run goes on to the next state. Any other call the
-browser fails (opening or closing the context, loading the page, a wait, a print) is an
-`EngineError` naming the state, as a fault in the CSP collector is: the run could not
-measure it honestly.
+complete, a probe that raises), and the run goes on, unless `print_engine` finds its browser
+gone. Any other call the browser fails (opening or closing the context, loading the page, a
+wait, a print) is an `EngineError` naming the state, as a fault in the CSP collector is: the
+run could not measure it honestly.
 
 Every Playwright call runs inside the watchdog's bound, so nothing here can hang the run. A
 call that takes a timeout is handed the state's, and bounded at `TIMED_CALL_BOUND_FACTOR`

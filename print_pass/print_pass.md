@@ -246,11 +246,14 @@ quietly:
 
 ### When a state cannot go on
 
-- **One finding, and the run goes on.** An action that does not complete (a `click` or
-  `wait_for` whose selector matches nothing within `--timeout`, or a `set_attribute` whose
-  selector matches nothing when it runs) or a probe that raises stops
-  its state with one finding and no PDF. What the steps before it found stands beside it, and
-  the run goes on to the next state.
+- **One finding, and the run goes on.** An action that does not complete or a probe that
+  raises stops its state with one finding and no PDF. An action does not complete when a
+  `click` or `wait_for` selector matches nothing within `--timeout`, a `set_attribute`
+  selector matches nothing when it runs, or the browser fails the action's call in any other
+  way: an invalid selector, an element gone stale, a lost session, or a browser that has
+  gone. Every failure inside an action is its finding, because the tool does not try to tell
+  the page's own doing from the browser's. What the steps before it found stands beside it,
+  and the run goes on to the next state.
 - **Any other browser failure is exit 2.** Under Playwright, a launch (installed Chrome
   absent), opening or closing a context, a page load, a wait, a print or a browser close that
   fails. Under Firefox, a session that cannot start (Firefox absent), a WebDriver call outside
@@ -259,6 +262,13 @@ quietly:
   engine error naming the state, the browser or the scratch folder it concerns. The run
   prints it on stderr, writes no report, and exits 2. `--out` already exists by then, holding
   any PDF printed before the failure, so the next run needs a new folder.
+- **A browser that has gone inside an action or the probe still ends the run with exit 2.**
+  The step is the state's finding first, and then the engine sees the browser has gone. Under
+  Firefox the read of the state's network that follows fails. Under Playwright, which closes
+  a dead browser's context, and the browser, without an error, the engine asks a stopped
+  state's browser whether it is still connected. Either way the run ends with an engine error
+  naming the state, and only a failure the browser survives, such as an invalid selector,
+  stays a finding.
 - **A payload the CSP collector's listener never sends is a finding, never a fault.** The
   collector's binding is a global any script in the page can call, so such a payload is the
   page's own doing: it is screened out before the collector sees it, and never handed back
@@ -421,9 +431,12 @@ In summary only: each module named below is the authority for its layer.
   itself but one, its crash helper's (see "What it cannot observe"): a home for macOS's own
   frameworks, Firefox's application-data folders, its temporary folder, and each session's
   profile. Each is set on geckodriver's environment, which the Firefox it starts inherits,
-  after every `MOZ_*` and `NSPR_LOG_*` variable and `SSLKEYLOGFILE` of the caller's are
-  dropped, so none changes what Firefox does or where it writes. The engine never names,
-  reads or touches the reader's own Firefox folder.
+  after every `MOZ_*`, `NSPR_LOG_*`, and `XRE_*` variable and `SSLKEYLOGFILE` of the
+  caller's are dropped, so none changes what Firefox does, which profile it opens, or where
+  it writes. The engine never names, reads or touches the reader's own Firefox folder. The
+  home, the four variables, and the dropped ones are the shared `gecko_home` library's
+  (`../gecko_home/gecko_home.md`), one copy for every Gecko launch; print_pass adds the
+  profiles, the log, and the tripwire.
 - **Bounded reads.** A page decides how long some WebDriver replies are and how much its
   console writes to geckodriver's log, so a reply longer than `MAX_REPLY_BYTES` (256 MB) fails
   its command, exit 2, and each read of the log takes at most the last `MAX_LOG_READ_BYTES`
@@ -511,8 +524,8 @@ redirected folders, each session's profile, and geckodriver's log.
   process group end, and each crash helper it recorded, so nothing it recorded writes into the
   folder any more. macOS gives some folders it makes in a home it is pointed at an ACL that
   denies their deletion, so every ACL in the tree is stripped first, each entry named, a
-  symlink never followed. A removal that fails is the run's error (exit 2), or, beside another
-  error, a line on stderr naming the folder.
+  symlink never followed. The strip and the removal are `gecko_home`'s. A removal that fails
+  is the run's error (exit 2), or, beside another error, a line on stderr naming the folder.
 - **Left in place, and named** on stderr as `the scratch folder was left in place: <path>`,
   whenever the run ends without a stop that returned: geckodriver's start or stop failed, or
   the watchdog's bound expired. No stop then vouches that nothing still writes into it.
@@ -1000,11 +1013,11 @@ Each is a guard, measured where it says so.
 
 ## Exit codes
 
-| Code | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `0`  | Every state printed and every PDF read without a finding; warnings are allowed. In compare, the two PDFs render identically.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `1`  | A finding. In compare, the two PDFs differ, a page-count mismatch included.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `2`  | The run could not measure honestly, and wrote no report. The causes: an option it cannot use; a targets file it cannot read or refuses; a declared redirect it cannot follow; an `--out` refused; Playwright, a PDF reader, an engine build, installed Chrome, geckodriver, installed Firefox or a poppler reader missing; Firefox asked for off macOS; a browser call that failed outright; a Firefox page whose isolation did not hold; a scratch folder that could not be made or removed; a compare PDF that cannot render; a call the watchdog abandoned; or an unexpected error, whose traceback is printed. |
+| Code | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`  | Every state printed and every PDF read without a finding; warnings are allowed. In compare, the two PDFs render identically.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `1`  | A finding. In compare, the two PDFs differ, a page-count mismatch included.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `2`  | The run could not measure honestly, and wrote no report. The causes: an option it cannot use; a targets file it cannot read or refuses; a declared redirect it cannot follow; an `--out` refused; Playwright, a PDF reader, an engine build, installed Chrome, geckodriver, installed Firefox or a poppler reader missing; Firefox asked for off macOS; a browser call outside an action or the probe that failed outright, or a browser gone inside one; a Firefox page whose isolation did not hold; a scratch folder that could not be made or removed; a compare PDF that cannot render; a call the watchdog abandoned; or an unexpected error, whose traceback is printed. |
 
 ## Tests
 

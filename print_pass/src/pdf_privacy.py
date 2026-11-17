@@ -1,9 +1,9 @@
 r"""This machine's identifiers, and the matcher that flags a PDF carrying any of them.
 
-A flag says WHERE (`metadata:Author`, `xmp`, `link on page 2`, `text on page 1`) and
-WHAT CLASS (`a home-rooted path`), and never the value it found: the report quoting it is
+A flag says where (`metadata:Author`, `xmp`, `link on page 2`, `text on page 1`) and
+what class (`a home-rooted path`), and never the value it found: the report quoting it is
 meant to be safe to share, and a flag that repeated a leaked path would leak it again.
-That holds for an Info field's NAME as much as its value, since a PDF's maker chooses
+That holds for an Info field's name as much as its value, since a PDF's maker chooses
 both: a field whose name carries an identifier is flagged under the neutral
 `metadata:(a field whose name is flagged)`.
 
@@ -20,7 +20,7 @@ What is sought where:
 
 A page's own words legitimately carry its author's name, so the text layer, the link
 URIs and destinations and the `Title` field (which a browser fills from the page's
-`<title>`) are NOT searched for the full name or the login. In metadata, identifiers match as
+`<title>`) are not searched for the full name or the login. In metadata, identifiers match as
 case-insensitive substrings, which favors recall: a false flag is cheap and visible, a
 missed leak is silent. In a page's text and links a hostname must stand alone, never
 inside a longer name, because a page's words and addresses are the site's own and a
@@ -64,7 +64,7 @@ CONTAINS_HOSTNAME: Final = "contains this machine's hostname"
 HOME_ROOTED_PATH: Final = "a home-rooted path"
 FILE_URL: Final = "a file: URL"
 
-#: Where a flag on an Info field whose NAME carries an identifier says it is: the name
+#: Where a flag on an Info field whose name carries an identifier says it is: the name
 #: itself would repeat the identifier.
 _FLAGGED_FIELD_WHERE: Final = "metadata:(a field whose name is flagged)"
 

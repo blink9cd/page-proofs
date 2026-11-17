@@ -134,6 +134,21 @@ class RedirectCliTests(CliCase):
         )
         self.assertEqual(self.engine.calls, [])
 
+    def test_a_destination_alone_asking_for_less_motion_stops_the_run(self) -> None:
+        self.write_targets(
+            '["/archive/", "/archive/2026/"]',
+            _REDIRECTS_KEY,
+            'reduced_motion = ["/archive/2026/"]',
+        )
+        code, _, err = self.run_served()
+        self.assertEqual(code, 2)
+        self.assertIn(
+            "/archive/ is a meta refresh to /archive/2026/, and reduced_motion lists one "
+            "of the two: list both or neither",
+            err,
+        )
+        self.assertEqual(self.engine.calls, [])
+
     def test_redirects_without_serve_is_refused(self) -> None:
         # Only a tree this run serves is read for a meta refresh before it is measured.
         self.write_targets(

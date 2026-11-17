@@ -9,7 +9,7 @@ build-backend = "setuptools.build_meta"
 # The repository's name. package.json, package-lock.json's two top-level "name" fields and
 # the README's title carry it too, so a rename changes all four.
 name = "page-proofs"
-version = "0.3.0"
+version = "0.4.0"
 description = "Tools that check a built static site's pages on your own machine, with a pinned Lighthouse, pinned browser engines and PDF proofs."
 readme = "README.md"
 license = "AGPL-3.0-or-later"
@@ -43,7 +43,7 @@ browser = [
 # pypdf needs nothing on this floor. The Playwright pins repeat the `browser` extra's, entry for
 # entry, so the two extras never pin two Playwrights; a live test holds every entry exact.
 print = [
-  "pypdf==6.21.2",
+  "pypdf==6.21.4",
   "pdfminer.six==20260107",
   "charset-normalizer==3.5.1",
   "cryptography==50.0.1",
@@ -66,7 +66,7 @@ test = [
   "greenlet==3.5.6",
   "pyee==13.0.1",
   "typing-extensions==4.16.0",
-  "pypdf==6.21.2",
+  "pypdf==6.21.4",
   "pdfminer.six==20260107",
   "charset-normalizer==3.5.1",
   "cryptography==50.0.1",
@@ -124,6 +124,7 @@ mypy_path = [
   "$MYPY_CONFIG_FILE_DIR/csp_watch/tests",
   "$MYPY_CONFIG_FILE_DIR/suite_select",
   "$MYPY_CONFIG_FILE_DIR/commit_facts",
+  "$MYPY_CONFIG_FILE_DIR/gecko_home",
   "$MYPY_CONFIG_FILE_DIR/bounded_run",
   "$MYPY_CONFIG_FILE_DIR/bounded_run/src",
   "$MYPY_CONFIG_FILE_DIR/loopback_site",

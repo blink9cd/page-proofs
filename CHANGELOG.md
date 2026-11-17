@@ -2,6 +2,80 @@
 
 Notable changes to this project, newest first.
 
+## 0.4.0 - 2026-11-17
+
+### Added
+
+- `browser_pass --zoom PERCENT ...` renders a desktop window as a visitor sees it with the
+  browser zoomed. A level L renders each viewport the targets file marks `zoom_base`
+  (W by H) as W x 100 / L by H x 100 / L at a pixel density of L / 100, and reads the
+  size and density back in the page before measuring; a disagreement is an instrument
+  fault, exit 2. `100`, the default, is every viewport as written. Levels run from 100 to
+  500, and a level above 100 with no `zoom_base` viewport is refused.
+- `browser_pass --forced-colors none active` adds renderings under the engine's own
+  forced-colors emulation. Each page reports whether `(forced-colors: active)` matches
+  and whether an author color was actually replaced, and a rendering that is not what was
+  asked for is an instrument fault. The pinned WebKit forces no palette, so `active` is
+  for Chromium and Firefox.
+- `browser_pass --screenshots` keeps a full-page PNG of every rendering whose page load
+  was measured, in a `screenshots` folder in the run folder, taken after the readings and
+  before any `--prove` plant. A page past one tile, a tile being at most 16,384 device
+  pixels a side, is taken as numbered consecutive tiles. A page density the rendering did
+  not ask for (a page's script can set its own) is that rendering's instrument fault, and
+  no picture is taken. `report.json` records each rendering's `screenshot` and
+  `screenshot_files`.
+- A `browser_pass` targets file takes `reduced_motion`, a list of pages measured asking
+  for less motion (`prefers-reduced-motion: reduce`) in both loads, for a page whose
+  script-drawn motion never ends. The preference is read back in the page, and each
+  rendering's record carries it. A page followed to a destination the targets file also
+  lists, with only one of the two under `reduced_motion`, stops the run before anything
+  renders.
+- `browser_pass` follows a page whose script hands the browser on to another address as
+  it loads, and measures the page it lands on, in both the page load and the late-script
+  load. Requests the abandoned page had in flight, canceled by the engine, are not
+  findings. One hand-off is followed, and only on the served site, as a declared meta
+  refresh is; one anywhere else is an instrument fault naming its address, and so is a
+  second hand-off, naming every address. The report names each hand-off, and `report.json` records each rendering's
+  `arrived` address.
+- `small_target` counts a `::before` or `::after` tap overlay anchored to its target:
+  generated, displayed, visible, taking pointer events, `position: absolute`, and placed
+  against a target whose own `position` is not `static`. The target is measured at the
+  larger of its own box and the overlay's.
+- `lighthouse_run --targets FILE` reads the pages to measure from a TOML file whose one
+  key, `pages`, lists them, so a site keeps its list beside itself. It excludes
+  `--pages`, and every run prints which pages it measured and where the list came from.
+- `gecko_home`, a newly bundled library that every Firefox launch, in `browser_pass` and
+  `print_pass` alike, uses to point Firefox's home, data folders, and temporary folder
+  into the run's scratch folder and to remove that folder afterward.
+
+### Changed
+
+- Firefox launches with `CFFIXED_USER_HOME`, `MOZ_APP_DATA`, `MOZ_LOCAL_APP_DATA`, and
+  `TMPDIR` all pointed into the run's scratch folder, and with any inherited `MOZ_*`,
+  `NSPR_LOG_*`, `XRE_*`, and `SSLKEYLOGFILE` dropped. Redirecting only the data folders
+  still let Firefox find the real home, where one launch found a staged Firefox update and
+  started its updater. The home redirect covers macOS only: elsewhere Firefox finds its
+  home from `HOME`, which is left as the caller set it.
+- `browser_pass` opens every browser context with service workers blocked, since a
+  request route cannot see a service worker's requests.
+- `print_pass`: every failure inside a targets-file action is that state's finding, an
+  invalid selector or a stale element included. A browser that has gone, inside an
+  action or the probe, still ends the run with exit 2, naming the state.
+- The pinned development dependency `eslint` moves to 10.15.0, which clears a reported
+  vulnerability in its `minimatch` dependency.
+- `bounded_run.md` records that the Windows job-object path now passes on a Windows
+  runner at 100% branch coverage.
+- Tests and comments only otherwise: the property tests load a Hypothesis profile
+  renamed `deterministic`, invisible characters in tests are written as escapes, unused
+  `noqa` comments are removed, and comments gain serial commas and lose their all-caps
+  emphasis.
+
+### Fixed
+
+- `pypdf` is pinned at 6.21.4, which fixes seven reported vulnerabilities in 6.21.2.
+- `loopback_site` refuses a followed redirect to an address that cannot be parsed,
+  naming the page, never quoting the address.
+
 ## 0.3.0 - 2026-11-10
 
 ### Added

@@ -53,7 +53,7 @@ _DEFAULT_VALUE: Final = ""
 
 # The attribute names `setAttribute` takes, in their ASCII form: XML's Name production,
 # which a browser checks, throwing on any other. Refused when the file is read, rather than
-# as a finding once the run has started. Matched WHOLE: a `$` would let a newline through.
+# as a finding once the run has started. Matched whole: a `$` would let a newline through.
 _ATTRIBUTE_NAME: Final = re.compile(r"[A-Za-z_:][A-Za-z0-9_:.-]*")
 
 # Unicode's category Cc, and only it: the C0 controls (newline and tab among them), DEL

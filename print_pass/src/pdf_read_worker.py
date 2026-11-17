@@ -4,7 +4,7 @@ pypdf and pdfminer parse a PDF the page or its maker chose, and a hostile one ca
 raise what no reader expects or run for as long as it likes. So every read of one PDF runs
 here, in one child `python -I` that `pdf_read` bounds and can kill, and whatever happens here
 stays here. `main` runs the readers in `READERS` order (links, metadata, text) and, after
-each, writes and flushes ONE line on stdout: a JSON object naming its `reader` and holding
+each, writes and flushes one line on stdout: a JSON object naming its `reader` and holding
 exactly one of
 
 - `result`: what the reader read, as JSON (`pdf_read` builds the dataclasses back);

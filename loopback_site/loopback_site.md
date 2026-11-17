@@ -162,7 +162,8 @@ interrupt doing nothing at all.
 - `confirm_serves(base_url, directory, page, timeout=..., not_found=None,
   follow_redirects=True)` fetches one page. It raises `OSError` when the file is missing, the
   server cannot be reached or it answers an error status, and `SiteServeError` when the bytes
-  differ: the server is answering from another tree. With `not_found`, a page that has no file
+  differ: the server is answering from another tree, or, following redirects, it answered a
+  redirect to an address that cannot be parsed. With `not_found`, a page that has no file
   must instead answer `404` with exactly the bytes of the file `not_found` names, else
   `SiteServeError`; a page that has a file is confirmed as without it. That `404` is fetched
   without following a redirect, so a directory named without its slash is refused as the `301` it
@@ -176,7 +177,9 @@ interrupt doing nothing at all.
   even read. `urllib`'s own redirect handler parses `Location` before it asks whether to follow,
   and a malformed address makes that parse raise a `ValueError` quoting part of it; declining
   every redirect status before that parse leaves a malformed redirect refused, or compared as
-  the status it is, like any other.
+  the status it is, like any other. Followed, by default, the same parse runs, and its
+  `ValueError` is turned into a `SiteServeError` naming the page only, raised outside the
+  `except` block so no exception in its chain quotes the header either.
 - Every fetch `confirm_serves` makes, followed or not, goes through no proxy: urllib's default
   opener honors `http_proxy` and the system proxy settings, and would send a request for
   `127.0.0.1` to the proxy host instead.
@@ -263,7 +266,8 @@ OS-picked port over a scratch tree the test writes, so nothing reaches the netwo
   status whose body equals the expected bytes pins that, unfollowed, a `404` is still refused
   rather than compared. A tiny server of the suite's own answers every page with a `301` to a
   malformed bracketed address, which must be refused, or compared as a `301` where a `404` is
-  due, without the address appearing in the message.
+  due, without the address appearing in the message. Followed by default, it must be refused
+  naming the page, with the address in neither the message nor any exception it chains to.
 - The meta-refresh reader is tested pure against the refresh steps' cases, and live against a
   served stub, an error status, a `301` it must not follow, and a small server of the suite's own
   that labels a page's charset. Its refusal of a url off loopback is tested with the opener

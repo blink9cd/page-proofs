@@ -1,7 +1,7 @@
 // The stand-ins the probe's motion suites share: animations as the probe reads them, a page
 // whose document holds them, and shadow roots holding their own.
 //
-// WHAT IS FAKED, AND WHY. jsdom implements no Web Animations API, so a page stands in
+// What is faked, and why. jsdom implements no Web Animations API, so a page stands in
 // `document.getAnimations` and `document.timeline` with animation objects built here, each
 // recording the calls the probe makes on it in order. A CSS animation is one carrying an
 // `animationName`, as an engine's CSSAnimation does; its effect's target is the page's <body>,
@@ -12,7 +12,7 @@
 // driver reads it from the engine's style resolver and hands it back, so a test hands it back
 // itself.
 //
-// WHAT IS REAL. The shadow roots themselves (jsdom attaches them, open and closed, and a
+// What is real. The shadow roots themselves (jsdom attaches them, open and closed, and a
 // closed one's host reads a null `shadowRoot`, as an engine's does), and the rest, as
 // page_probe_test_helpers.mjs's header says.
 import { loadProbe } from "./page_probe_test_helpers.mjs";

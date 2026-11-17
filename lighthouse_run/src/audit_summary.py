@@ -1,6 +1,6 @@
 """Reduce one page and preset's run audits to medians and tallies, and print them as a table.
 
-What a run records about WHY its numbers are what they are (`lighthouse_audits`) varies from
+What a run records about why its numbers are what they are (`lighthouse_audits`) varies from
 run to run as the numbers do, so it is reduced the same way: every number to its median over
 the runs that have it, each LCP subpart on its own. Each render-blocking request keeps its run
 count beside its median: Lighthouse writes a request's simulated download time only at 50 ms

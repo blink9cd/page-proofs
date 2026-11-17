@@ -1,4 +1,4 @@
-"""Grouped suite: the LIVE boundary for a page with no file, answered with the site's own 404 page.
+"""Grouped suite: the live boundary for a page with no file, answered with the site's own 404 page.
 
 A scratch site is served the way GitHub Pages serves one, a request with no file answered with
 its `404.html` and status 404, and a page with no file is loaded in each pinned engine. Its own

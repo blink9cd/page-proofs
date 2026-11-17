@@ -35,12 +35,12 @@ from _fixtures import TIMEOUT, scratch_tree  # noqa: E402 - beside this module, 
 # measures machine load, not correctness. too_slow is suppressed because a cold cache's first
 # text draw pays Hypothesis's one-time setup.
 settings.register_profile(
-    "fuzz_gate_deterministic",
+    "deterministic",
     derandomize=True,
     deadline=None,
     suppress_health_check=[HealthCheck.too_slow],
 )
-settings.load_profile("fuzz_gate_deterministic")
+settings.load_profile("deterministic")
 
 #: The address every pure case is read as, as a served page's would be.
 _PAGE = "http://127.0.0.1:8000/archive/"

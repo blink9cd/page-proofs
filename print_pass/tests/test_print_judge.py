@@ -351,7 +351,7 @@ class WarningTextTests(_JudgeCase):
     def test_running_animations_are_one_warning_naming_what_the_screen_ran(
         self,
     ) -> None:
-        # The probe reads the SCREEN's animations: a print stylesheet may show each one
+        # The probe reads the screen's animations: a print stylesheet may show each one
         # finished, so the warning says how to check rather than what the paper caught.
         running = (
             RunningAnimation("spin", "div.spinner"),

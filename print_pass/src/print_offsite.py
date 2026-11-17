@@ -6,7 +6,7 @@ targets file may list the hosts it expects, and the judge reports what is blocke
 warning rather than a finding. Two rules make that safe. A listed name is a real hostname of
 two labels or more, never an address, a wildcard or loopback, so no entry can cover a whole
 top-level domain or excuse a request the served site should have answered. And
-`on_expected_host` is the ONE place a URL is matched against the list: a name covers itself
+`on_expected_host` is the one place a URL is matched against the list: a name covers itself
 and the names under it, and nothing else.
 
 Entry point assumptions: `expected_hosts` is handed the value of the targets file's key, as
@@ -32,7 +32,7 @@ from print_targets_checks import TargetsError
 NETWORK_SCHEMES: Final = frozenset({"http", "https", "ws", "wss"})
 
 # A label: lowercase letters, digits and hyphens, 1 to 63 of them, with no hyphen at either
-# end. A hostname is labels joined by one dot each, matched WHOLE: a `$` anchor would let a
+# end. A hostname is labels joined by one dot each, matched whole: a `$` anchor would let a
 # trailing newline through, and nothing else (a scheme, port, path, wildcard, space or
 # trailing dot) matches at all.
 _LABEL: Final = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"

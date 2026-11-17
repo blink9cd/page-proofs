@@ -1,4 +1,7 @@
-"""Grouped suite: the targets file, what it accepts and refuses, and its expanded matrix."""
+"""Grouped suite: the targets file, what it accepts and refuses, and one rendering's names.
+
+The matrix a targets file expands to is `test_pass_matrix.py`'s.
+"""
 
 from __future__ import annotations
 
@@ -24,12 +27,12 @@ import pass_targets  # noqa: E402 - the tool's private src/, via the insert abov
 # for constants, which under load outlasts the limit that check allows even
 # without a deadline.
 settings.register_profile(
-    "fuzz_gate_deterministic",
+    "deterministic",
     derandomize=True,
     deadline=None,
     suppress_health_check=[HealthCheck.too_slow],
 )
-settings.load_profile("fuzz_gate_deterministic")
+settings.load_profile("deterministic")
 
 #: A minimal valid targets document, as `tomllib` would hand it over.
 _VALID: dict[str, object] = {
@@ -307,53 +310,8 @@ class LoadTargetsTests(unittest.TestCase):
             pass_targets.load_targets(self.path)
 
 
-class MatrixTests(unittest.TestCase):
-    """Expanding the targets into one rendering per engine x page x size x mode x scripts."""
-
-    def setUp(self) -> None:
-        self.targets = pass_targets.parse_targets(_VALID)
-
-    def test_a_rotating_viewport_runs_portrait_then_landscape(self) -> None:
-        sizes = pass_targets.viewport_sizes(
-            self.targets.viewports, ("portrait", "landscape")
-        )
-        self.assertEqual(sizes, [(390, 844), (844, 390), (1280, 800)])
-
-    def test_portrait_is_the_taller_shape_however_the_file_writes_it(self) -> None:
-        sideways = (pass_targets.Viewport(844, 390, True),)
-        self.assertEqual(
-            pass_targets.viewport_sizes(sideways, ("portrait",)), [(390, 844)]
-        )
-
-    def test_an_orientation_filter_applies_to_rotating_viewports_only(self) -> None:
-        sizes = pass_targets.viewport_sizes(self.targets.viewports, ("landscape",))
-        self.assertEqual(sizes, [(844, 390), (1280, 800)])
-
-    def test_a_size_reached_twice_is_rendered_once(self) -> None:
-        both = (
-            pass_targets.Viewport(390, 844, True),
-            pass_targets.Viewport(844, 390, False),
-        )
-        self.assertEqual(
-            pass_targets.viewport_sizes(both, ("portrait", "landscape")),
-            [(390, 844), (844, 390)],
-        )
-
-    def test_expands_every_axis_engine_outermost(self) -> None:
-        renderings = pass_targets.expand_matrix(
-            self.targets,
-            engines=("chromium", "webkit"),
-            orientations=("portrait", "landscape"),
-            modes=("light", "dark"),
-            scripts=("on", "off"),
-        )
-        self.assertEqual(len(renderings), 2 * 2 * 3 * 2 * 2)
-        self.assertEqual(
-            renderings[0],
-            pass_targets.Rendering("chromium", "/", 390, 844, "light", "on"),
-        )
-        self.assertEqual(renderings[-1].engine, "webkit")
-        self.assertEqual({r.engine for r in renderings[:24]}, {"chromium"})
+class RenderingTests(unittest.TestCase):
+    """One rendering: its orientation, its cross-engine key, and its name."""
 
     def test_a_rendering_names_its_orientation_and_its_cross_engine_key(self) -> None:
         wide = pass_targets.Rendering("firefox", "/archive/", 844, 390, "dark", "off")
@@ -361,7 +319,9 @@ class MatrixTests(unittest.TestCase):
         self.assertEqual(
             (wide.orientation, tall.orientation), ("landscape", "portrait")
         )
-        self.assertEqual(wide.key, ("/archive/", None, 844, 390, "dark", "off"))
+        self.assertEqual(
+            wide.key, ("/archive/", None, 844, 390, "dark", "off", 100, "none")
+        )
         self.assertEqual(wide.label, "firefox /archive/ 844x390 dark scripts-off")
 
     def test_a_state_is_in_its_rendering_s_key_and_label(self) -> None:
@@ -369,7 +329,8 @@ class MatrixTests(unittest.TestCase):
             "chromium", "/?panel=1", 390, 844, "light", "on", "after-start"
         )
         self.assertEqual(
-            opened.key, ("/?panel=1", "after-start", 390, 844, "light", "on")
+            opened.key,
+            ("/?panel=1", "after-start", 390, 844, "light", "on", 100, "none"),
         )
         self.assertEqual(
             opened.label, "chromium /?panel=1 [after-start] 390x844 light scripts-on"
@@ -377,57 +338,6 @@ class MatrixTests(unittest.TestCase):
         self.assertEqual(opened.page_label, "/?panel=1 [after-start]")
         plain = pass_targets.Rendering("webkit", "/", 390, 844, "dark", "off")
         self.assertEqual(plain.page_label, "/")
-
-    def test_a_state_renders_after_the_pages_with_scripts_on_only(self) -> None:
-        targets = pass_targets.parse_targets(_with(state=[_STATE]))
-        renderings = pass_targets.expand_matrix(
-            targets,
-            engines=("chromium", "webkit"),
-            orientations=("portrait", "landscape"),
-            modes=("light", "dark"),
-            scripts=("on", "off"),
-        )
-        pages, states = 2 * 3 * 2 * 2, 3 * 2
-        self.assertEqual(len(renderings), 2 * (pages + states))
-        chromium = renderings[: pages + states]
-        self.assertEqual({r.engine for r in chromium}, {"chromium"})
-        self.assertEqual({r.state for r in chromium[:pages]}, {None})
-        self.assertEqual(
-            chromium[pages],
-            pass_targets.Rendering(
-                "chromium", "/?panel=1", 390, 844, "light", "on", "after-start"
-            ),
-        )
-        self.assertEqual(
-            {(r.state, r.scripts) for r in chromium[pages:]}, {("after-start", "on")}
-        )
-
-    def test_a_state_is_not_rendered_without_scripts(self) -> None:
-        targets = pass_targets.parse_targets(_with(state=[_STATE]))
-        renderings = pass_targets.expand_matrix(
-            targets,
-            engines=("chromium",),
-            orientations=("portrait",),
-            modes=("light",),
-            scripts=("off",),
-        )
-        # Two pages at two sizes, and nothing of the state.
-        self.assertEqual([r.state for r in renderings], [None] * 4)
-
-
-class NameRenderingsTests(unittest.TestCase):
-    """How a report line names several renderings: how many, then a handful by name."""
-
-    def test_names_one_rendering_in_the_singular(self) -> None:
-        self.assertEqual(pass_targets.name_renderings(["a"]), "1 rendering: a")
-
-    def test_names_up_to_a_handful_and_counts_the_rest(self) -> None:
-        labels = [f"r{n}" for n in range(pass_targets.NAMED_RENDERINGS + 2)]
-        self.assertEqual(
-            pass_targets.name_renderings(labels),
-            f"{len(labels)} renderings: r0; r1; r2; r3; r4; and 2 more",
-        )
-        self.assertEqual(pass_targets.NAMED_RENDERINGS, 5)
 
 
 if __name__ == "__main__":
