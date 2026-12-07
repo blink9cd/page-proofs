@@ -56,11 +56,13 @@ class CheckWebkitUdpTest(unittest.TestCase):
     def test_linux_gathered_with_datagrams_holds(self) -> None:
         self.assertIsNone(check_webkit_udp("linux", (*_PRESENT, GATHERED), 1))
 
-    def test_linux_without_gathering_fails(self) -> None:
-        with self.assertRaisesRegex(
-            AssertionError, "never finished gathering on 'linux'"
-        ):
-            check_webkit_udp("linux", _PRESENT, 3)
+    def test_linux_without_gathering_returns_a_note_not_a_verdict(self) -> None:
+        note = check_webkit_udp("linux", _PRESENT, 0)
+        self.assertIsNotNone(note)
+        self.assertIn("not measured on 'linux'", str(note))
+
+    def test_linux_without_gathering_but_datagrams_holds(self) -> None:
+        self.assertIsNone(check_webkit_udp("linux", _PRESENT, 3))
 
     def test_gathered_without_datagrams_fails_on_either_platform(self) -> None:
         for platform in ("linux", "darwin"):

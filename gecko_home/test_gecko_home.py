@@ -1,16 +1,9 @@
 """Suite: the Firefox home every Gecko launch is pointed at, made, handed on and removed.
 
-Three halves. `make_gecko_home` refuses a root it could not safely make or later remove, making
-nothing, and otherwise makes the folders, the three macOS locks among them, before macOS can.
-`gecko_home_env` hands on all four redirects, each under the root and each its own, set after
-the caller's environment so none of it can undo one. `remove_gecko_home` names every entry of
-the tree to `/bin/chmod -h -N` on macOS, never following a symlink, then removes it, and off
-macOS removes it with no strip: every case but the last runs both steps through fakes over a
-tree made under a temporary root; the last, on macOS, sets such an ACL on folders this suite
-made and removes them for real. No case starts a browser.
-
-Entry point assumptions: standalone, or discovered by `unittest discover`. The insert below
-reaches the subject beside this file, never the working directory.
+`make_gecko_home` refuses a root it could not safely make or later remove, making nothing, and
+otherwise makes the folders. `gecko_home_env` sets all four redirects under the root.
+`remove_gecko_home` strips macOS ACLs then removes the tree (and skips the strip off macOS).
+Entry point assumptions: standalone, or discovered by `unittest discover`.
 """
 
 from __future__ import annotations
@@ -25,7 +18,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from unittest import mock
 
@@ -34,21 +27,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gecko_home  # noqa: E402 - the subject beside this file, via the insert above
 from gecko_home import GeckoHome, GeckoHomeError  # noqa: E402 - as above
 
-#: The strip's command before the paths it is handed: macOS's own chmod, by its full path,
-#: changing a symlink itself rather than what it points at, and removing every ACL entry.
 _STRIP = ["/bin/chmod", "-h", "-N"]
-
-#: The ACL macOS gives a folder it makes in a home it is pointed at (measured).
 _DENY_DELETE = "group:everyone deny delete"
-
-#: Bound on each real command a live case runs.
 _TIMEOUT_S = 30.0
-
-#: The four variables, in the order the interface settles.
 _FOUR = ("CFFIXED_USER_HOME", "MOZ_APP_DATA", "MOZ_LOCAL_APP_DATA", "TMPDIR")
-
-#: The real `Path.mkdir`, which a refusal's spy calls through to, so that a folder made before
-#: the refusal would be made for real and seen.
 _REAL_MKDIR = Path.mkdir
 
 
@@ -118,8 +100,6 @@ class MakeGeckoHomeTests(unittest.TestCase):
         self.assertTrue((first.home / "Library" / "kept").is_file())
 
     def test_a_relative_or_non_folder_root_is_refused_and_nothing_made(self) -> None:
-        # Under a file, a path names nothing that can be looked at, which is not the same as
-        # naming nothing yet: the system says ENOTDIR, not ENOENT.
         plain = self.base / "plain"
         plain.write_bytes(b"x")
         for root, reason in (
@@ -130,6 +110,18 @@ class MakeGeckoHomeTests(unittest.TestCase):
         ):
             with self.subTest(root=str(root)):
                 self.assertIn(reason, self.refusal(root))
+        # Windows maps ERROR_PATH_NOT_FOUND under a file to FileNotFoundError; simulate it.
+        target, real_lstat = plain / "deep" / "gecko", Path.lstat
+        with mock.patch.object(
+            Path,
+            "lstat",
+            lambda p: (
+                (_ for _ in ()).throw(FileNotFoundError(str(p)))
+                if p == target
+                else real_lstat(p)
+            ),
+        ):
+            self.assertIn("could not be examined", self.refusal(target))
 
     def test_a_symlinked_root_is_refused_and_its_target_left_alone(self) -> None:
         # Made through the link, the home would land in whatever it points at, or make it.
@@ -409,6 +401,14 @@ class RemoveGeckoHomeTests(unittest.TestCase):
         self.home.home.chmod(0)
         self.addCleanup(self.home.home.chmod, 0o700)
         self.assertIn("could not be walked", self.refusal())
+        self.assertEqual(self.steps.calls, [])
+
+    def test_a_walk_error_is_reported_and_nothing_run(self) -> None:
+        def broken(_r: object, *, onerror: Callable[[OSError], None]) -> None:
+            onerror(PermissionError("denied"))
+
+        with mock.patch.object(os, "walk", side_effect=broken):
+            self.assertIn("could not be walked", self.refusal())
         self.assertEqual(self.steps.calls, [])
 
     def test_no_path_can_pass_for_an_option_and_no_option_end_is_passed(self) -> None:

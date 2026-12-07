@@ -63,7 +63,7 @@ _MIN_TESTS_BY_FILE: dict[str, int] = {
     "test_pass_engine_isolation.py": 9,
     "test_pass_engine_launch.py": 8,
     "test_pass_engine_states.py": 6,
-    "test_pass_extension.py": 29,
+    "test_pass_extension.py": 30,
     "test_pass_extension_guard.py": 11,
     "test_pass_extension_launch.py": 15,
     "test_pass_extension_live.py": 3,

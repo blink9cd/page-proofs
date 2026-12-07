@@ -32,7 +32,7 @@ each example puts it in a new temp folder.
 Print a served folder in the states a targets file names:
 
 ```bash
-OUT="$(mktemp -d)/print"
+OUT="$(mktemp -d "${TMPDIR:-/tmp}/print_pass.XXXXXX")/print"
 "$P" print_pass/print_pass.py --mode make --serve "<site>" \
   --targets "<targets.toml>" --out "$OUT"
 ```
@@ -41,28 +41,28 @@ Print some pages in the default state, with no targets file:
 
 ```bash
 "$P" print_pass/print_pass.py --mode make --serve "<site>" \
-  --page / --page /about/ --out "$(mktemp -d)/print"
+  --page / --page /about/ --out "$(mktemp -d "${TMPDIR:-/tmp}/print_pass.XXXXXX")/print"
 ```
 
 Print the same states through installed Firefox, on macOS:
 
 ```bash
 "$P" print_pass/print_pass.py --mode make --engine firefox --serve "<site>" \
-  --targets "<targets.toml>" --out "$(mktemp -d)/print"
+  --targets "<targets.toml>" --out "$(mktemp -d "${TMPDIR:-/tmp}/print_pass.XXXXXX")/print"
 ```
 
 Read one or more PDFs from any maker, a Safari print included:
 
 ```bash
 "$P" print_pass/print_pass.py --mode read \
-  --pdf "<first>.pdf" --pdf "<second>.pdf" --out "$(mktemp -d)/read"
+  --pdf "<first>.pdf" --pdf "<second>.pdf" --out "$(mktemp -d "${TMPDIR:-/tmp}/print_pass.XXXXXX")/read"
 ```
 
 Compare two PDFs' renders, page by page:
 
 ```bash
 "$P" print_pass/print_pass.py --mode compare \
-  --pdf "<first>.pdf" --pdf "<second>.pdf" --out "$(mktemp -d)/compare"
+  --pdf "<first>.pdf" --pdf "<second>.pdf" --out "$(mktemp -d "${TMPDIR:-/tmp}/print_pass.XXXXXX")/compare"
 ```
 
 Each run prints its summary, findings first, then the path of `<out>/report.json`.
@@ -312,7 +312,16 @@ folder it leaves in place on a line of its own,
 `print_pass: the scratch folder was left in place: <path>` (see "The Firefox engine"), and
 only then writes that last line and ends the process. Each poppler call runs through the
 shared `bounded_run`, which kills a reader that outlives `--timeout` along with its whole
-process tree.
+process tree, and kills it the same way once that tree passes its memory bound:
+`READER_MEMORY_LIMIT` (2 GiB) for `pdfinfo`, `pdffonts` and `pdfimages` (`src/pdf_tools.py`),
+and `RENDER_MEMORY_LIMIT` (2 GiB) for `pdftoppm` (`src/pdf_raster.py`). Each is far above what
+poppler needs for any page the render budget lets through: a reader peaked under 40 MiB on a
+PDF nested past poppler's parser limit, and `pdftoppm` at 391 MiB on a color page at the
+budget's 100,000,000 pixels (measured, poppler 26.11). So only a PDF built to swell poppler
+reaches it, and the run fails as a finding, `<tool> passed its 2048 MiB memory bound and was
+killed`, rather than exhaust the machine. A tree whose memory cannot be read is killed too,
+since the bound would otherwise not hold. On Windows `bounded_run` has no memory bound yet,
+so there `--timeout` alone bounds poppler.
 
 The pypdf and pdfminer reads of one PDF, together, run in one child process
 (`src/pdf_read.py`): `src/pdf_read_worker.py` reads its links, its metadata and its text, in

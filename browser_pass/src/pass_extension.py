@@ -205,12 +205,15 @@ def read_unpacked(folder: Path) -> Extension | str:
     if not (folder / MANIFEST_NAME).is_file():
         return f"{option} is not a folder holding {MANIFEST_NAME}"
 
-    def read(relative: str) -> bytes | None:
-        path = folder / relative
-        return _bounded_bytes(path) if path.is_file() else None
-
     # Chromium loads the folder by its absolute path with every link resolved, and names it so.
     path = folder.resolve()
+
+    def read(relative: str) -> bytes | None:
+        candidate = (path / relative).resolve()
+        if not candidate.is_relative_to(path) or not candidate.is_file():
+            return None
+        return _bounded_bytes(candidate)
+
     try:
         manifest = _manifest(read)
         _refuse_proxy(manifest)
@@ -382,7 +385,13 @@ def _name_and_version(manifest: dict[str, Any], read: _Reader) -> tuple[str, str
 def _localized(text: str, locale: str | None, read: _Reader) -> str:
     """`text`, or the default locale's message it names; kept as written when none is found."""
     named = text.startswith(_MESSAGE_PREFIX) and text.endswith(_MESSAGE_SUFFIX)
-    if not named or locale is None:
+    if (
+        not named
+        or locale is None
+        or "/" in locale
+        or "\\" in locale
+        or locale in {".", ".."}
+    ):
         return text
     key = text[len(_MESSAGE_PREFIX) : -len(_MESSAGE_SUFFIX)].lower()
     try:

@@ -2,6 +2,40 @@
 
 Notable changes to this project, newest first.
 
+## 0.5.0 - 2026-12-07
+
+### Added
+
+- `bounded_run`: `memory_limit=` bounds a child's whole process tree in memory on macOS
+  and Linux, failing closed (`MemoryLimitExceeded` or `MemoryWatchFailed`) when the tree
+  passes the bound or cannot be read. `TreeObserver` names the watched child's pid.
+- `bounded_run`: `stream_bounded` adds a streaming entry point under the same process-tree
+  kill, deadline, interrupt, and memory-bound guarantees as `run_bounded`.
+- `print_pass`: every poppler call (`pdfinfo`, `pdffonts`, `pdfimages`, and `pdftoppm`)
+  runs under a 2 GiB process-tree memory bound on macOS and Linux (omitted on Windows,
+  where `bounded_run` does not enforce `memory_limit=`).
+
+### Changed
+
+- `bounded_run`: `MemoryWatchdog`'s verdict is public, `tree_footprint` (used only by
+  tests) is dropped, and the Windows job-object seam, memory readers, and spawn flags live
+  in their own `src/` modules.
+- Updated pinned npm devDependencies in `package-lock.json` to clear reported advisories.
+- `print_pass` documentation uses templated `mktemp -d "${TMPDIR:-/tmp}/..."` paths in
+  examples, and `bounded_run` documentation states behavior in the present tense.
+
+### Fixed
+
+- `browser_pass`: `read_unpacked` now resolves and confines localized `_locales` reads to
+  the extension folder and rejects path separators and dot segments in `default_locale`,
+  preventing path traversal and symlink escapes when reading an unpacked Chromium
+  extension.
+- `bounded_run`: hardened `stream_bounded` and the memory watchdog across early exits,
+  deadlines, interrupts, missing-root grace timing on the monotonic clock, mid-walk memory
+  breaches, and fail-closed `/proc` and process-table reads.
+- Cross-platform test and runtime portability fixes for Linux and Windows across the
+  bundled libraries and tools.
+
 ## 0.4.0 - 2026-11-17
 
 ### Added

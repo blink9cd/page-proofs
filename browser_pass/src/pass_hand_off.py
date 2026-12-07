@@ -43,7 +43,10 @@ FIREFOX_CANCELED = "NS_BINDING_ABORTED"
 WEBKIT_CANCELED = (
     "cancelled"  # spelling: allow[cancelled] WebKit's own error text, matched whole
 )
-CANCELED = frozenset({FIREFOX_CANCELED, WEBKIT_CANCELED})
+WEBKIT_LINUX_CANCELED = (
+    "Load request cancelled"  # spelling: allow[cancelled] Linux WebKit's own error text
+)
+CANCELED = frozenset({FIREFOX_CANCELED, WEBKIT_CANCELED, WEBKIT_LINUX_CANCELED})
 
 #: How many hand-offs are followed. A page handing on more often than this is a fault.
 FOLLOWED_HAND_OFFS = 1

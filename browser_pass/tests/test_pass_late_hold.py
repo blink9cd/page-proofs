@@ -154,6 +154,47 @@ class HandOffAfterTheLoadTests(unittest.TestCase):
         self.assertIn("handed the browser on more than once", fault)
         self.assertEqual(outcome.late.status, pass_shift.NOT_MEASURED)
 
+    def test_a_hand_off_during_the_post_release_load_poll_loops_to_the_new_document(
+        self,
+    ) -> None:
+        # Deterministically exercise the loop-back when trail.current advances while
+        # polling for the released document's load event (pass_late_hold.released_where_it_lands).
+        import pass_late_hold
+
+        hold = ScriptHold()
+        _route(hold, _document(_PAGE))
+        calls = 0
+
+        def fake_poll(predicate: object, **_kwargs: object) -> bool:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                _route(hold, _document(_ARRIVED))
+            else:
+                hold.trail.saw_load(None)
+            assert callable(predicate)
+            return bool(predicate())
+
+        with (
+            mock.patch.object(pass_late_hold, "arrival_fault", return_value=None),
+            mock.patch.object(
+                pass_late_hold,
+                "_released_once_painted",
+                side_effect=[([f"{_PAGE}.js"], None), ([f"{_ARRIVED}.js"], None)],
+            ),
+            mock.patch.object(pass_late_hold, "poll_until", side_effect=fake_poll),
+            mock.patch.object(pass_late_hold, "pause", return_value=lambda _s: None),
+        ):
+            held, fault = pass_late_hold.released_where_it_lands(
+                cast("pass_late_hold.Page", object()),
+                hold,
+                "http://127.0.0.1:0",
+                timeout=ROOMY_TIMEOUT,
+            )
+        self.assertIsNone(fault)
+        self.assertEqual(held, [f"{_ARRIVED}.js"])
+        self.assertEqual(calls, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

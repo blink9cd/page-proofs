@@ -18,6 +18,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+import pdf_raster  # noqa: E402 - position only; keep below the bootstrap above
 from hypothesis import HealthCheck, settings  # noqa: E402 - position only; keep below the bootstrap above
 from pdf_raster import Raster, RasterError, compare_rasters, render_png, render_rasters  # noqa: E402 - position only; keep below the bootstrap above
 from _pdf_raster_fixtures import DPI, gray, ink  # noqa: E402 - beside this module, via the loader's top_level_dir
@@ -40,11 +41,15 @@ _TIMEOUT = 30.0
 #: Long enough for the fake to start, far shorter than its hang.
 _SHORT_TIMEOUT = 0.5
 
+#: A memory bound the `hog` fake passes at once: 32 MiB, far under the 256 MiB it holds.
+_SMALL_BOUND = 32 * 1024**2
+
 
 #: A fake `pdftoppm`. It logs its argv, then behaves as `FAKE_PDFTOPPM_MODE` says: `ok` writes
 #: `FAKE_PDFTOPPM_PAGES` pages, zero-padded to the page count's width as the real tool pads
 #: them unless `FAKE_PDFTOPPM_PAD` is `no`; `garbage` writes pages that are not PNM; `fail`
-#: prints `FAKE_PDFTOPPM_STDERR` and exits 1; `hang` never returns. Page N of a PNM render is
+#: prints `FAKE_PDFTOPPM_STDERR` and exits 1; `hang` never returns; `hog` holds 256 MiB,
+#: resident, and never returns. Page N of a PNM render is
 #: 2 x 3 pixels of value N, so a test can read which page landed where. Pages are written
 #: last first, so no test can pass on the order a folder happens to list them in. Given
 #: `-singlefile`, it writes the one page `-f` names, unnumbered, when there are that many.
@@ -55,6 +60,10 @@ with open(os.environ["FAKE_PDFTOPPM_LOG"], "a", encoding="utf-8") as log:
     log.write(json.dumps(args) + "\\n")
 mode = os.environ.get("FAKE_PDFTOPPM_MODE", "ok")
 if mode == "hang":
+    while True:
+        time.sleep(1)
+if mode == "hog":
+    held = b"x" * (256 * 1024**2)
     while True:
         time.sleep(1)
 if mode == "fail":
@@ -245,6 +254,71 @@ class RenderTests(unittest.TestCase):
             self.assertRaisesRegex(RasterError, "within 0.5s"),
         ):
             render_png(self.pdf, self.out, "home", dpi=DPI, timeout=_SHORT_TIMEOUT)
+
+    def test_a_run_past_its_memory_bound_is_refused(self) -> None:
+        # The bound is lowered for the case only; the timeout is far off, so only the bound
+        # can end the fake.
+        with mock.patch.object(pdf_raster, "RENDER_MEMORY_LIMIT", _SMALL_BOUND):
+            for render in (self.png, self.gray_rasters):
+                with (
+                    self.subTest(render),
+                    self.assertRaisesRegex(
+                        RasterError,
+                        "^pdftoppm passed its 32 MiB memory bound and was killed$",
+                    ),
+                ):
+                    render(FAKE_PDFTOPPM_MODE="hog")
+
+    def test_a_run_whose_memory_cannot_be_watched_is_refused(self) -> None:
+        failed = pdf_raster.bounded_run.MemoryWatchFailed(["pdftoppm"], _SMALL_BOUND)
+        with (
+            mock.patch.object(
+                pdf_raster.bounded_run, "run_bounded", side_effect=failed
+            ),
+            self.assertRaisesRegex(
+                RasterError,
+                "^pdftoppm's memory could not be watched, so it was killed$",
+            ),
+        ):
+            self.png()
+
+    def test_every_render_runs_under_the_memory_bound(self) -> None:
+        real = pdf_raster.bounded_run.run_bounded
+        with mock.patch.object(
+            pdf_raster.bounded_run, "run_bounded", wraps=real
+        ) as spy:
+            self.png()
+            self.gray_rasters()
+        limits = {call.kwargs["memory_limit"] for call in spy.call_args_list}
+        self.assertEqual(limits, {pdf_raster.RENDER_MEMORY_LIMIT})
+
+    def test_windows_renders_with_no_memory_bound(self) -> None:
+        # As the readers: bounded_run refuses memory_limit= on win32, with no memory cap yet.
+        # The runner is a stub, as there: a real spawn would take Windows' path.
+        stub = mock.Mock(side_effect=OSError("stubbed"))
+        with (
+            mock.patch.object(sys, "platform", "win32"),
+            mock.patch.object(pdf_raster.bounded_run, "run_bounded", stub),
+            self.assertRaisesRegex(RasterError, "stubbed"),
+        ):
+            render_png(self.pdf, self.out, "home", dpi=DPI, timeout=_TIMEOUT)
+        self.assertIsNone(stub.call_args.kwargs["memory_limit"])
+
+    def test_the_page_argv_is_the_one_each_raster_run_passes(self) -> None:
+        # The stress suite builds its argv from page_arguments, so it is the render's own.
+        self.gray_rasters()
+        prefix = self.logged()[0][-1]
+        expected = pdf_raster.page_arguments(
+            self.pdf, Path(prefix), gray=True, dpi=DPI, page=1
+        )
+        self.assertEqual(self.logged(), [expected])
+
+    def test_the_png_argv_is_the_one_render_png_passes(self) -> None:
+        # The recorded stress campaign builds its -png argv from png_arguments, so it is
+        # the render's own.
+        self.png()
+        expected = pdf_raster.png_arguments(self.pdf, self.out / "home", dpi=DPI)
+        self.assertEqual(self.logged(), [expected])
 
     def test_each_page_is_rendered_alone_and_only_when_it_is_asked_for(self) -> None:
         # A page is rendered, parsed and handed on before the next is started, so a

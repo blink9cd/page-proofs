@@ -234,6 +234,7 @@ def _require_real_folder(
         mode = root.lstat().st_mode
     except OSError as error:
         if missing_ok and isinstance(error, FileNotFoundError):
+            _require_folder_ancestor(root, refused)
             return
         raise refused(
             root, f"it could not be examined: {_first_line(error)}"
@@ -242,6 +243,25 @@ def _require_real_folder(
         raise refused(root, "it is a symlink, which is never followed")
     if not stat.S_ISDIR(mode):
         raise refused(root, "it is not a folder")
+
+
+def _require_folder_ancestor(
+    root: Path, refused: Callable[[Path, str], GeckoHomeError]
+) -> None:
+    """Refuse a missing `root` whose nearest existing ancestor is not a folder.
+
+    On Windows, `lstat` under a plain file raises `FileNotFoundError` rather than
+    `NotADirectoryError`, so checking the nearest existing ancestor catches it before `mkdir`.
+    """
+    ancestor = root.parent
+    while (
+        not ancestor.exists()
+        and not ancestor.is_symlink()
+        and ancestor != ancestor.parent
+    ):
+        ancestor = ancestor.parent
+    if not ancestor.is_dir():
+        raise refused(root, f"it could not be examined: {ancestor} is not a folder")
 
 
 def _strip_tree(root: Path, run: RunBounded) -> None:

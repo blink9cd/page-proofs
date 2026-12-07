@@ -1,29 +1,25 @@
 """Read a PDF through poppler's own inspectors, and parse what they print.
 
 `pdfinfo`, `pdffonts` and `pdfimages -list` are poppler's command-line readers. Each runs
-through the shared `bounded_run`, so a reader that hangs is killed, tree and all, instead of
-hanging the pass; every failure (an absent binary, a non-zero exit, a timeout) surfaces as
-one `PopplerError` naming the tool. The parsers are pure functions of the text a reader
-printed, so they are tested, and fuzzed, on captured output alone.
+through the shared `bounded_run`, under a timeout and a memory bound, so a reader that hangs or
+swells on a hostile PDF is killed, tree and all, instead of hanging the pass or exhausting the
+machine; every failure (an absent binary, a non-zero exit, a timeout, the memory bound)
+surfaces as one `PopplerError` naming the tool. The parsers are pure functions of the text a
+reader printed, so they are tested, and fuzzed, on captured output alone.
 
 Measured traps (poppler 26.08) shape the reading:
 
 - Dates are read raw (`pdfinfo -rawdates`). Plain `pdfinfo` displays a date converted to the
   local zone, which is not what the file stores. Only a date's class is kept here (`utc`,
   `local offset (withheld)` or `unparsed`), never its value.
-- `pdffonts` pads its name column to 36 bytes and lets a longer name overflow it, so in
-  characters every later column moves from row to row: right after a long name, left after a
-  multibyte one. Columns are located from the dashed rule, then re-anchored on each row.
-- An object with no number of its own gets one token where `num gen` would be: `[inline]`
-  for an inline image, `[none]` for a direct dictionary (measured in pdffonts; the pdfimages
-  binary holds the same string).
-- `pdfimages -list` prints a density under 1 ppi as a decimal.
-- pdfinfo prints a title's U+2028 raw, and pdffonts a name's form feed and U+2028, so output
-  is cut into lines at a newline alone, never by `str.splitlines`. Decoding reads a carriage
-  return as a newline, though: a font name holding one fails the fonts read, as a finding.
+- pdfinfo prints a title's U+2028 raw, so output is cut into lines at a newline alone, never
+  by `str.splitlines`.
+
+The column tables of `pdffonts` and `pdfimages -list` are parsed in `pdf_tables`, beside
+this module, whose traps are its own; what it reads is re-exported here.
 
 Entry point assumptions: poppler's readers are found on `PATH` (`missing_tools` says which
-are not), and every run is given a timeout.
+are not), and every run is given a timeout; the memory bound is this module's own.
 """
 
 from __future__ import annotations
@@ -45,9 +41,42 @@ from typing import Final
 sys.path.insert(1, str(Path(__file__).resolve().parents[2] / "bounded_run"))
 
 import bounded_run
+from pdf_tables import (
+    DECIMAL,
+    SUBSET_TAG as SUBSET_TAG,
+    FontRow as FontRow,
+    ImageRow as ImageRow,
+    PopplerError as PopplerError,
+    parse_pdffonts as parse_pdffonts,
+    parse_pdfimages_list as parse_pdfimages_list,
+    parse_whole,
+    parse_yes_no,
+)
 
 #: Every poppler executable print_pass runs; `pdftoppm` renders pages for another module.
 REQUIRED_TOOLS: Final = ("pdfinfo", "pdffonts", "pdfimages", "pdftoppm")
+
+#: The most memory one reader's process tree may use, in bytes: the budget the pypdf and
+#: pdfminer reads of the same PDF are held to (`pdf_read_worker.MEMORY_BUDGET_BYTES`). Each
+#: reader peaked under 20 MiB on a one-page PDF and under 40 MiB on one nested far past
+#: poppler's parser limit (measured, poppler 26.11), so only a PDF built to swell it reaches
+#: the bound.
+READER_MEMORY_LIMIT: Final = 2 * 1024**3
+
+#: Bytes in a mebibyte, for naming the bound in a refusal.
+_MIB: Final = 1024**2
+
+
+def supported_memory_limit(limit: int) -> int | None:
+    """`limit`, or None on Windows, where `bounded_run` cannot bound memory yet.
+
+    `bounded_run` refuses `memory_limit=` on win32, which has no job-object memory cap yet,
+    so there `--timeout` alone bounds poppler, as it does the pypdf reads.
+    """
+    if sys.platform == "win32":  # pragma: only-on win32 - no memory cap there yet
+        return None  # pragma: only-on win32 - as above
+    return limit
+
 
 #: Paper sizes named in a report, in points, portrait. Looked up after rounding, either way up.
 NAMED_SIZES: Final[Mapping[tuple[int, int], str]] = MappingProxyType(
@@ -71,66 +100,19 @@ _DATE_FIELDS: Final = ("CreationDate", "ModDate")
 #: lists every page. The largest C int, because poppler reads the value into one.
 _LAST_PAGE_CEILING: Final = 2**31 - 1
 
-#: Digits allowed in a whole number. No real count needs more, and the bound keeps `int()`
-#: inside its conversion limit and a size inside a float's finite range.
-_MAX_DIGITS: Final = 18
-_WHOLE: Final = re.compile(rf"[0-9]{{1,{_MAX_DIGITS}}}")
-_DECIMAL: Final = rf"[0-9]{{1,{_MAX_DIGITS}}}(?:\.[0-9]+)?"
-
 #: `Key: value`, the key from pdfinfo's fixed vocabulary shape; the padding is not the value.
 _FIELD_LINE: Final = re.compile(
     r"(?P<key>[A-Za-z][A-Za-z0-9 ]*):(?:[ ]+(?P<value>.*))?"
 )
 #: `Page size` (plain pdfinfo) or `Page    N size` (with -f/-l).
 _PAGE_SIZE_KEY: Final = re.compile(r"Page(?: +[0-9]+)? size")
-_PAGE_SIZE: Final = re.compile(rf"(?P<width>{_DECIMAL}) x (?P<height>{_DECIMAL}) pts")
+_PAGE_SIZE: Final = re.compile(rf"(?P<width>{DECIMAL}) x (?P<height>{DECIMAL}) pts")
 
 #: A raw PDF date, `D:YYYYMMDDHHmmSS` and its offset. Zero offset either sign, or Z, is UTC,
 #: and so is a Z followed by its zero offset: macOS's Quartz PDFContext, which Safari prints
 #: through, writes `Z00'00'` (measured).
 _UTC_DATE: Final = re.compile(r"D:[0-9]{14}(?:Z(?:00'00'?)?|[+-]00'00'?)")
 _ZONED_DATE: Final = re.compile(r"D:[0-9]{14}[+-][0-9]{2}'[0-9]{2}'?")
-
-#: A table's dashed rule: one run of dashes per column, single spaces between.
-_RULE: Final = re.compile(r"-+(?: -+)*")
-_DASH_RUN: Final = re.compile(r"-+")
-
-#: An object ID's two tokens, `num gen`.
-_ID_TOKENS: Final = 2
-#: What poppler prints for `num gen` of an object with no number of its own (a trap above).
-_NO_NUMBER: Final = "[none]"
-_FONT_NO_ID: Final = frozenset({_NO_NUMBER})
-_IMAGE_NO_ID: Final = frozenset({_NO_NUMBER, "[inline]"})
-
-#: pdffonts' header words, in order.
-_FONT_HEADER: Final = tuple("name type encoding emb sub uni object ID".split())
-#: The dashed runs of pdffonts' rule: `object ID` shares one.
-_FONT_COLUMNS: Final = 7
-#: The answers between the encoding and the object ID: emb, sub, uni.
-_FONT_ANSWERS: Final = 3
-#: A subset tag: six capitals and `+` (ISO 32000-1, 9.6.4) before a font's name; pdf_text's too.
-SUBSET_TAG: Final = re.compile(r"^[A-Z]{6}\+(?=.)", re.DOTALL)
-
-#: pdfimages -list's header words, in order.
-_IMAGE_HEADER: Final = tuple(
-    "page num type width height color comp bpc enc interp object ID x-ppi y-ppi size ratio".split()
-)
-#: Tokens before the object ID and after it; between them, `num gen` or an `_IMAGE_NO_ID`.
-_IMAGE_HEAD: Final = 10
-_IMAGE_TAIL: Final = 4
-#: A density: pdfimages prints one under 1 ppi as `%5.3f` (`0.072`, measured), any other whole.
-_PPI: Final = re.compile(_DECIMAL)
-#: pdfimages prints a stored size as a number and a binary unit: `203B`, `12.5K`, `1.2M`.
-_SIZE: Final = re.compile(rf"(?P<number>{_DECIMAL})(?P<unit>[BKM])")
-_SIZE_UNITS: Final[Mapping[str, int]] = MappingProxyType(
-    {"B": 1, "K": 1024, "M": 1024 * 1024}
-)
-
-_YES_NO: Final[Mapping[str, bool]] = MappingProxyType({"yes": True, "no": False})
-
-
-class PopplerError(RuntimeError):
-    """A poppler reader could not run, failed, or printed something its parser cannot read."""
 
 
 @dataclass(frozen=True)
@@ -163,53 +145,40 @@ class PdfInfo:
     dates: Mapping[str, str]
 
 
-@dataclass(frozen=True)
-class FontRow:
-    """One `pdffonts` row: the name as printed, and without its subset tag."""
-
-    name: str
-    base_name: str
-    subset: bool
-    type: str
-    encoding: str
-    embedded: bool
-    unicode: bool
-
-
-@dataclass(frozen=True)
-class ImageRow:
-    """One `pdfimages -list` row: where an image is drawn, how it is stored, its density."""
-
-    page: int
-    width: int
-    height: int
-    color: str
-    bpc: int
-    encoding: str
-    x_ppi: int
-    y_ppi: int
-    size_bytes: int
-
-
 def missing_tools(which: Callable[[str], str | None] = shutil.which) -> tuple[str, ...]:
     """The `REQUIRED_TOOLS` that `which` cannot find, in `REQUIRED_TOOLS` order."""
     return tuple(tool for tool in REQUIRED_TOOLS if which(tool) is None)
 
 
 def run_tool(argv: Sequence[str], *, timeout: float) -> str:
-    """Run `argv` (a poppler reader first) bounded by `timeout`; return its stdout.
+    """Run `argv` (a poppler reader first) bounded by `timeout` and memory; return its stdout.
 
     Raises:
-        PopplerError: the binary could not be started, did not finish within `timeout`, or
-            exited non-zero. The message names the tool and quotes stderr's last line, which
-            is where poppler says why.
+        PopplerError: the binary could not be started, did not finish within `timeout`,
+            passed `READER_MEMORY_LIMIT` or could not have its memory watched (killed either
+            way), or exited non-zero. The message names the tool and quotes stderr's last
+            line, which is where poppler says why.
     """
     tool = Path(argv[0]).name
     try:
-        completed = bounded_run.run_bounded(argv, timeout=timeout)
+        # Stress-tested on mutated PDFs where this tool is developed; that test is not shipped here.
+        completed = bounded_run.run_bounded(
+            argv,
+            timeout=timeout,
+            memory_limit=supported_memory_limit(READER_MEMORY_LIMIT),
+        )
     except subprocess.TimeoutExpired as error:
         raise PopplerError(
             f"{tool} hit its {timeout:g} s timeout and was killed"
+        ) from error
+    except bounded_run.MemoryLimitExceeded as error:
+        bound = READER_MEMORY_LIMIT // _MIB
+        raise PopplerError(
+            f"{tool} passed its {bound} MiB memory bound and was killed"
+        ) from error
+    except bounded_run.MemoryWatchFailed as error:
+        raise PopplerError(
+            f"{tool}'s memory could not be watched, so it was killed"
         ) from error
     except OSError as error:
         # FileNotFoundError for an absent binary; strerror, never the path, is quoted.
@@ -230,23 +199,39 @@ def _last_line(stderr: str) -> str:
     return lines[-1] if lines else "(nothing on stderr)"
 
 
+def info_argv(pdf: Path) -> list[str]:
+    """`pdfinfo -rawdates` over every page of `pdf`.
+
+    `--` ends the options in each reader's argv, so a file whose name starts with `-` is
+    still read as a file.
+    """
+    every_page = ["-f", "1", "-l", str(_LAST_PAGE_CEILING)]
+    return ["pdfinfo", "-rawdates", *every_page, "--", str(pdf)]
+
+
+def fonts_argv(pdf: Path) -> list[str]:
+    """`pdffonts` over `pdf`."""
+    return ["pdffonts", "--", str(pdf)]
+
+
+def images_argv(pdf: Path) -> list[str]:
+    """`pdfimages -list` over `pdf`; `-list` extracts nothing."""
+    return ["pdfimages", "-list", "--", str(pdf)]
+
+
 def read_info(pdf: Path, *, timeout: float) -> PdfInfo:
     """`pdfinfo -rawdates` over every page of `pdf`, parsed."""
-    every_page = ["-f", "1", "-l", str(_LAST_PAGE_CEILING)]
-    # `--` ends the options, so a file whose name starts with `-` is still read as a file.
-    argv = ["pdfinfo", "-rawdates", *every_page, "--", str(pdf)]
-    return parse_pdfinfo(run_tool(argv, timeout=timeout))
+    return parse_pdfinfo(run_tool(info_argv(pdf), timeout=timeout))
 
 
 def read_fonts(pdf: Path, *, timeout: float) -> tuple[FontRow, ...]:
     """`pdffonts` over `pdf`, parsed."""
-    return parse_pdffonts(run_tool(["pdffonts", "--", str(pdf)], timeout=timeout))
+    return parse_pdffonts(run_tool(fonts_argv(pdf), timeout=timeout))
 
 
 def read_images(pdf: Path, *, timeout: float) -> tuple[ImageRow, ...]:
-    """`pdfimages -list` over `pdf`, parsed; `-list` extracts nothing."""
-    text = run_tool(["pdfimages", "-list", "--", str(pdf)], timeout=timeout)
-    return parse_pdfimages_list(text)
+    """`pdfimages -list` over `pdf`, parsed."""
+    return parse_pdfimages_list(run_tool(images_argv(pdf), timeout=timeout))
 
 
 # fuzz-target
@@ -266,7 +251,7 @@ def parse_pdfinfo(text: str) -> PdfInfo:
         raise PopplerError("pdfinfo printed no Pages line")
     tagged = fields.get("Tagged")
     return PdfInfo(
-        pages=_parse_whole(fields["Pages"], "pdfinfo Pages"),
+        pages=parse_whole(fields["Pages"], "pdfinfo Pages"),
         page_sizes=tuple(
             _parse_page_size(value)
             for key, value in pairs
@@ -277,7 +262,7 @@ def parse_pdfinfo(text: str) -> PdfInfo:
         creator=fields.get(CREATOR_FIELD),
         producer=fields.get(PRODUCER_FIELD),
         author_present=bool(fields.get(AUTHOR_FIELD)),
-        tagged=None if tagged is None else _parse_yes_no(tagged, "pdfinfo Tagged"),
+        tagged=None if tagged is None else parse_yes_no(tagged, "pdfinfo Tagged"),
         pdf_version=fields.get("PDF version"),
         # `yes`, or `yes (print:yes copy:no ...)` with the permissions; absent reads as no.
         encrypted=fields.get("Encrypted", "").split(" ", 1)[0] == "yes",
@@ -336,157 +321,3 @@ def _classify_date(raw: str) -> str:
     if _ZONED_DATE.fullmatch(raw):
         return DATE_LOCAL
     return DATE_UNPARSED
-
-
-# fuzz-target
-def parse_pdffonts(text: str) -> tuple[FontRow, ...]:
-    """Parse `pdffonts` output; a table with no rows is `()`.
-
-    Raises:
-        PopplerError: no pdffonts table, or a row that does not fit it.
-    """
-    rule, rows = _table(text, _FONT_HEADER, "pdffonts")
-    columns = [run.span() for run in _DASH_RUN.finditer(rule)]
-    if len(columns) != _FONT_COLUMNS:
-        raise PopplerError(f"pdffonts printed a rule of {len(columns)} columns")
-    name_end, encoding_start = columns[0][1], columns[2][0]
-    return tuple(_parse_font_row(row, name_end, encoding_start) for row in rows)
-
-
-def _parse_font_row(row: str, name_end: int, encoding_start: int) -> FontRow:
-    """One pdffonts row, re-anchored on its encoding column.
-
-    The answers and the object ID after the encoding are whitespace tokens, read from the
-    right. The encoding is the last token before them, and where it starts, against where the
-    rule puts it, is how far this row's name moved every later column. The name column's end
-    moved by the same amount, which is how a name holding spaces is told from the type after it.
-    """
-    left, emb, sub, uni = _font_cells(row)
-    encoding = left.split()[-1]
-    encoding_at = len(left) - len(encoding)
-    split_at = name_end + encoding_at - encoding_start
-    if not 0 < split_at < encoding_at or not left[split_at].isspace():
-        raise PopplerError(
-            f"pdffonts printed a row whose columns do not line up: {row!r}"
-        )
-    name, kind = left[:split_at].strip(), left[split_at:encoding_at].strip()
-    if not name or not kind:
-        raise PopplerError(f"pdffonts printed a row with an empty column: {row!r}")
-    return FontRow(
-        name=name,
-        base_name=SUBSET_TAG.sub("", name, count=1),
-        subset=_parse_yes_no(sub, "pdffonts sub"),
-        type=kind,
-        encoding=encoding,
-        embedded=_parse_yes_no(emb, "pdffonts emb"),
-        unicode=_parse_yes_no(uni, "pdffonts uni"),
-    )
-
-
-def _font_cells(row: str) -> list[str]:
-    """`row` as [the name through the encoding, emb, sub, uni], its object ID checked and cut.
-
-    The ID is `num gen`, or pdffonts' `[none]` (a trap above): one ID token or two.
-    """
-    id_length = 1 if row.endswith(_NO_NUMBER) else _ID_TOKENS
-    parts = row.rsplit(maxsplit=_FONT_ANSWERS + id_length)
-    if len(parts) != 1 + _FONT_ANSWERS + id_length:
-        raise PopplerError(
-            f"pdffonts printed a row that does not fit its table: {row!r}"
-        )
-    if not _is_object_id(parts[1 + _FONT_ANSWERS :], _FONT_NO_ID):
-        raise PopplerError(
-            f"pdffonts printed a row whose object ID is neither `num gen` nor [none]: {row!r}"
-        )
-    return parts[: 1 + _FONT_ANSWERS]
-
-
-# fuzz-target
-def parse_pdfimages_list(text: str) -> tuple[ImageRow, ...]:
-    """Parse `pdfimages -list` output; a table with no rows is `()`.
-
-    Raises:
-        PopplerError: no pdfimages table, or a row that does not fit it.
-    """
-    _, rows = _table(text, _IMAGE_HEADER, "pdfimages")
-    return tuple(_parse_image_row(row) for row in rows)
-
-
-def _parse_image_row(row: str) -> ImageRow:
-    """One pdfimages row. Its rule is one unbroken run, so the row splits on whitespace."""
-    tokens = row.split()
-    # A row too short to hold both ends leaves no object ID between them, and fails here.
-    if not _is_object_id(tokens[_IMAGE_HEAD:-_IMAGE_TAIL], _IMAGE_NO_ID):
-        raise PopplerError(
-            f"pdfimages printed a row that does not fit its table: {row!r}"
-        )
-    # Each cell by its header word; `type` and `ratio` are read by nothing.
-    cells = dict(zip(_IMAGE_HEADER[:_IMAGE_HEAD], tokens[:_IMAGE_HEAD], strict=True))
-    cells.update(zip(_IMAGE_HEADER[-_IMAGE_TAIL:], tokens[-_IMAGE_TAIL:], strict=True))
-    _parse_whole(cells["num"], "pdfimages num")
-    _parse_whole(cells["comp"], "pdfimages comp")
-    _parse_yes_no(cells["interp"], "pdfimages interp")
-    return ImageRow(
-        page=_parse_whole(cells["page"], "pdfimages page"),
-        width=_parse_whole(cells["width"], "pdfimages width"),
-        height=_parse_whole(cells["height"], "pdfimages height"),
-        color=cells["color"],
-        bpc=_parse_whole(cells["bpc"], "pdfimages bpc"),
-        encoding=cells["enc"],
-        x_ppi=_parse_ppi(cells["x-ppi"], "pdfimages x-ppi"),
-        y_ppi=_parse_ppi(cells["y-ppi"], "pdfimages y-ppi"),
-        size_bytes=_parse_size(cells["size"]),
-    )
-
-
-def _is_object_id(tokens: list[str], no_number: frozenset[str]) -> bool:
-    """Whether `tokens` are an object ID: `num gen`, or one token of `no_number`."""
-    if len(tokens) == 1:
-        return tokens[0] in no_number
-    return len(tokens) == _ID_TOKENS and all(map(_WHOLE.fullmatch, tokens))
-
-
-def _parse_ppi(token: str, what: str) -> int:
-    """A density as the nearest whole ppi, so a decimal under 1 such as `0.180` is 0."""
-    if _PPI.fullmatch(token) is None:
-        raise PopplerError(f"{what} is not a number: {token!r}")
-    return round(float(token))
-
-
-def _parse_size(token: str) -> int:
-    """A stored size such as `203B`, `12.5K` or `1.2M`, in bytes (K and M are 1024-based)."""
-    match = _SIZE.fullmatch(token)
-    if match is None:
-        raise PopplerError(
-            f"pdfimages printed a size that is not a number and unit: {token!r}"
-        )
-    return round(float(match["number"]) * _SIZE_UNITS[match["unit"]])
-
-
-def _table(text: str, header: tuple[str, ...], tool: str) -> tuple[str, list[str]]:
-    """The dashed rule and the rows of `tool`'s table, checked against its `header` words.
-
-    Rows end at a newline alone (a trap above): a name's form feed would cut one in two.
-    """
-    lines = [line.rstrip() for line in text.split("\n") if line.strip()]
-    if (
-        len(lines) < 2
-        or tuple(lines[0].split()) != header
-        or not _RULE.fullmatch(lines[1])
-    ):
-        raise PopplerError(f"{tool} printed no table headed `{' '.join(header)}`")
-    return lines[1], lines[2:]
-
-
-def _parse_whole(token: str, what: str) -> int:
-    """`token` as a non-negative whole number, or a PopplerError naming `what`."""
-    if _WHOLE.fullmatch(token) is None:
-        raise PopplerError(f"{what} is not a whole number: {token!r}")
-    return int(token)
-
-
-def _parse_yes_no(token: str, what: str) -> bool:
-    """`yes` or `no` as a bool, or a PopplerError naming `what`."""
-    if token not in _YES_NO:
-        raise PopplerError(f"{what} is neither yes nor no: {token!r}")
-    return _YES_NO[token]

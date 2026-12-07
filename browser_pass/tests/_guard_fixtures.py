@@ -141,9 +141,9 @@ _WEBKIT_REFUSALS = {
 }
 
 #: Whether WebKit's WebRTC is measured to finish gathering on a platform, which makes its UDP
-#: reach a verdict there. On macOS it is measured not to, within a rendering, so a count of
-#: none there is no verdict.
-_WEBKIT_GATHERS = {"linux": True, "darwin": False}
+#: reach a verdict there. On macOS and Linux CI it is measured not to finish within a rendering
+#: against an unanswered STUN socket, so a count of none there is no verdict.
+_WEBKIT_GATHERS = {"linux": False, "darwin": False}
 
 ACTED = "fixture extension: root on, style true"
 ABSENT = "fixture extension: root null, style false"

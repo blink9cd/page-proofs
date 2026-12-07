@@ -55,7 +55,7 @@ compares two PDFs' renders. See [print_pass/print_pass.md](print_pass/print_pass
 ```bash
 python -m playwright install --only-shell chromium
 python print_pass/print_pass.py --mode make --serve "<built site>" \
-  --targets "<targets file>" --out "$(mktemp -d)/print"
+  --targets "<targets file>" --out "$(mktemp -d "${TMPDIR:-/tmp}/page_proofs.XXXXXX")/print"
 ```
 
 ## Requirements

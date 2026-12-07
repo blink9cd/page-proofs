@@ -1,8 +1,9 @@
 """Suite: poppler's readers run through real fake executables on PATH.
 
 Each fake is a real process (`_print_fixtures.fake_bin`), so the subprocess boundary is crossed
-for real: success, a non-zero exit, a hang killed at the timeout, a binary that is absent, and
-the exact argv each reader passes. The parsers they feed are `test_pdf_tools.py`'s.
+for real: success, a non-zero exit, a hang killed at the timeout, a fake killed past a lowered
+memory bound, a binary that is absent, and the exact argv each reader passes. The parsers they
+feed are `test_pdf_tools.py`'s and `test_pdf_tables.py`'s.
 """
 
 from __future__ import annotations
@@ -28,6 +29,13 @@ from _print_fixtures import (  # noqa: E402 - beside this module, via the loader
 from pdf_tools import PopplerError  # noqa: E402 - as above
 
 _TIMEOUT = 30.0
+
+#: A memory bound a fake passes at once: 32 MiB, far under what `_HOG` holds.
+_SMALL_BOUND = 32 * 1024**2
+
+#: A fake that holds far more than `_SMALL_BOUND`, written so it is resident, then waits to
+#: be killed: the timeout is far off, so only the memory bound can end it.
+_HOG = "import time\nheld = b'x' * (256 * 1024**2)\nwhile True:\n    time.sleep(1)\n"
 
 #: A fake that logs its argv as one JSON line and prints the text it was built with.
 _LOGGING_FAKE = """
@@ -79,6 +87,56 @@ class RunToolTests(unittest.TestCase):
         message = self.refusal(body, timeout=0.5)
         self.assertIn("timeout", message)
         self.assertIn("pdfinfo", message)
+
+    def test_a_reader_past_its_memory_bound_is_killed_and_named(self) -> None:
+        # The bound is lowered for the case only, so the fake passes it at once.
+        with mock.patch.object(pdf_tools, "READER_MEMORY_LIMIT", _SMALL_BOUND):
+            message = self.refusal(_HOG)
+        self.assertIn("pdfinfo passed its 32 MiB memory bound and was killed", message)
+
+    def test_a_reader_whose_memory_cannot_be_watched_is_refused(self) -> None:
+        failed = pdf_tools.bounded_run.MemoryWatchFailed(["pdfinfo"], _SMALL_BOUND)
+        with mock.patch.object(
+            pdf_tools.bounded_run, "run_bounded", side_effect=failed
+        ):
+            with self.assertRaises(PopplerError) as caught:
+                pdf_tools.run_tool(["pdfinfo"], timeout=_TIMEOUT)
+        self.assertIn("pdfinfo's memory could not be watched", str(caught.exception))
+
+    def test_every_reader_runs_under_the_memory_bound(self) -> None:
+        with mock.patch.object(
+            pdf_tools.bounded_run,
+            "run_bounded",
+            wraps=pdf_tools.bounded_run.run_bounded,
+        ) as spy:
+            self.run_fake("print('hello')\n")
+        self.assertEqual(
+            spy.call_args.kwargs["memory_limit"], pdf_tools.READER_MEMORY_LIMIT
+        )
+
+    def test_windows_runs_a_reader_with_no_memory_bound(self) -> None:
+        # bounded_run refuses memory_limit= on win32, which has no job-object memory cap
+        # yet, so there the reader passes none and --timeout alone bounds it, rather than
+        # every read failing. The runner is a stub: a real spawn under a stubbed platform
+        # would take Windows' path.
+        stub = mock.Mock(side_effect=OSError("stubbed"))
+        with (
+            mock.patch.object(sys, "platform", "win32"),
+            mock.patch.object(pdf_tools.bounded_run, "run_bounded", stub),
+            self.assertRaisesRegex(PopplerError, "^pdfinfo"),
+        ):
+            pdf_tools.run_tool(["pdfinfo"], timeout=_TIMEOUT)
+        self.assertIsNone(stub.call_args.kwargs["memory_limit"])
+
+    def test_the_memory_bound_is_passed_only_where_bounded_run_takes_one(self) -> None:
+        limit = pdf_tools.READER_MEMORY_LIMIT
+        for platform, expected in (
+            ("darwin", limit),
+            ("linux", limit),
+            ("win32", None),
+        ):
+            with self.subTest(platform), mock.patch.object(sys, "platform", platform):
+                self.assertEqual(pdf_tools.supported_memory_limit(limit), expected)
 
     def test_a_tool_no_fake_stands_in_for_is_never_found(self) -> None:
         # fake_bin's PATH holds its own folder alone, so no run can reach the host's poppler.
@@ -134,6 +192,19 @@ class ReaderTests(unittest.TestCase):
         result, argv = self.logged_run("pdfimages", IMAGES_TEXT, "read_images")
         self.assertEqual(result, pdf_tools.parse_pdfimages_list(IMAGES_TEXT))
         self.assertEqual(argv, [["-list", "--", str(self.pdf)]])
+
+    def test_each_argv_builder_names_the_file_after_the_end_of_options(self) -> None:
+        # The stress suite builds its argv from these, so they are the readers' own.
+        pdf = Path("doc.pdf")
+        every_page = ["-f", "1", "-l", str(2**31 - 1)]
+        self.assertEqual(
+            pdf_tools.info_argv(pdf),
+            ["pdfinfo", "-rawdates", *every_page, "--", "doc.pdf"],
+        )
+        self.assertEqual(pdf_tools.fonts_argv(pdf), ["pdffonts", "--", "doc.pdf"])
+        self.assertEqual(
+            pdf_tools.images_argv(pdf), ["pdfimages", "-list", "--", "doc.pdf"]
+        )
 
     def test_missing_tools_names_only_the_absent_ones_in_order(self) -> None:
         def which(name: str) -> str | None:

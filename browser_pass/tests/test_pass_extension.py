@@ -119,6 +119,20 @@ class UnpackedTests(_Scratch):
         assert isinstance(extension, Extension), extension
         self.assertEqual(extension.facts.name, "Fixture, localized")
 
+    def test_a_localized_name_never_escapes_the_extension_folder(self) -> None:
+        secret = self.root / "out" / "messages.json"
+        secret.parent.mkdir()
+        secret.write_bytes(b'{"s": {"message": "leaked"}}')
+        base = {**CHROMIUM_MANIFEST, "name": "__MSG_s__"}
+        trav = unpacked(self.root / "t", {**base, "default_locale": "../../../out"})
+        link = unpacked(self.root / "l", {**base, "default_locale": "en"})
+        (link / "_locales" / "en").mkdir(parents=True)
+        (link / "_locales" / "en" / "messages.json").symlink_to(secret)
+        for folder in (trav, link):
+            ext = pass_extension.read_unpacked(folder)
+            assert isinstance(ext, Extension), ext
+            self.assertEqual(ext.facts.name, "__MSG_s__")
+
     def test_a_localized_name_with_no_message_is_kept_as_written(self) -> None:
         manifest = {
             **CHROMIUM_MANIFEST,

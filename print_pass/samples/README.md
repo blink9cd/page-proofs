@@ -27,8 +27,8 @@ From the repository root, with `$P` the `python` of the virtual environment the 
 `PATH`:
 
 ```bash
-SITE="$(mktemp -d)/site"
-OUT="$(mktemp -d)/out"
+SITE="$(mktemp -d "${TMPDIR:-/tmp}/print_pass.XXXXXX")/site"
+OUT="$(mktemp -d "${TMPDIR:-/tmp}/print_pass.XXXXXX")/out"
 cp -R print_pass/samples/site "$SITE"
 "$P" -c 'import struct, sys, zlib; chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data)); sys.stdout.buffer.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 64, 32, 8, 0, 0, 0, 0)) + chunk(b"IDAT", zlib.compress((b"\x00" + b"\x80" * 64) * 32)) + chunk(b"IEND", b""))' > "$SITE/pixel.png"
 "$P" print_pass/print_pass.py --mode make --serve "$SITE" \
@@ -65,7 +65,7 @@ installed, as `../print_pass.md` says in "The Firefox engine"; it does not need 
 
 ```bash
 "$P" print_pass/print_pass.py --mode make --engine firefox --serve "$SITE" \
-  --targets print_pass/samples/targets.toml --out "$(mktemp -d)/firefox"
+  --targets print_pass/samples/targets.toml --out "$(mktemp -d "${TMPDIR:-/tmp}/print_pass.XXXXXX")/firefox"
 ```
 
 It exits `0` too, with no finding, and its only warnings are for the running `spin` animation,

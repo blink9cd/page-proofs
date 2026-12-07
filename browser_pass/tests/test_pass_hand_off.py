@@ -114,6 +114,13 @@ class AbandonedTests(unittest.TestCase):
         for failure in pass_hand_off.CANCELED:
             with self.subTest(failure):
                 self.assertTrue(pass_hand_off.abandoned(1, trail, failure))
+        self.assertTrue(
+            pass_hand_off.abandoned(
+                1,
+                trail,
+                "Load request cancelled",  # spelling: allow[cancelled] Linux WebKit text
+            )
+        )
 
     def test_a_real_failure_or_the_measured_document_s_cancel_is_not(self) -> None:
         trail = trail_of(PAGE, ARRIVED)

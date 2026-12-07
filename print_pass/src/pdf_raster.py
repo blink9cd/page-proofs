@@ -20,8 +20,9 @@ judges each page against `MAX_RASTER_PIXELS` with ``check_render_budget`` before
 and ``render_rasters`` renders one page per `pdftoppm` run, handing each on before the next.
 
 Entry point assumptions: `pdftoppm` is on `PATH` (the caller validates that before any run),
-and every run goes through `bounded_run`, so a hung render is killed with its whole process
-tree. Every failure of the tool (absent, timed out or exiting non-zero) is a `RasterError`,
+and every run goes through `bounded_run` under `RENDER_MEMORY_LIMIT`, so a hung or swelling
+render is killed with its whole process tree. Every failure of the tool (absent, timed out,
+past its memory bound or exiting non-zero) is a `RasterError`,
 so a reader can record it as a finding and carry on with the PDF's other checks.
 """
 
@@ -46,6 +47,7 @@ from typing import Final
 sys.path.insert(1, str(Path(__file__).resolve().parents[2] / "bounded_run"))
 
 import bounded_run
+from pdf_tools import supported_memory_limit
 
 #: A gray value at or above this is paper, not ink.
 WHITE_THRESHOLD: Final = 250
@@ -67,6 +69,14 @@ PDFTOPPM: Final = "pdftoppm"
 #: past this, a color page's raster alone passes 300 MB, and a 200-inch page made to exhaust
 #: memory is refused before `pdftoppm` draws it.
 MAX_RASTER_PIXELS: Final = 100_000_000
+#: The most memory one `pdftoppm` run's process tree may use, in bytes. A color page at
+#: `MAX_RASTER_PIXELS` peaked at 391 MiB, a Letter page at 600 dpi at 150 MiB, and a page
+#: saving its graphics state 100,000 times over at 626 MiB (measured, poppler 26.11), so the
+#: bound sits well above every page the budget lets through and stops only a PDF built to
+#: swell the render.
+RENDER_MEMORY_LIMIT: Final = 2 * 1024**3
+#: Bytes in a mebibyte, for naming the bound in a refusal.
+_MIB: Final = 1024**2
 PNG_SUFFIX: Final = ".png"
 #: What `pdftoppm` names a page's raster: `.pgm` under `-gray`, `.ppm` without it.
 GRAY_SUFFIX: Final = ".pgm"
@@ -278,10 +288,7 @@ def render_png(
         # The folder's name, never its path: a message becomes a report finding, and a
         # report must stay safe to share, so it may not carry a home-rooted path.
         raise RasterError(f"{out_dir.name} already holds renders named {stem}")
-    # `--` ends the options, so a PDF whose name starts with `-` is still read as a file.
-    _run_pdftoppm(
-        ["-png", "-r", str(dpi), "--", str(pdf), str(out_dir / stem)], timeout
-    )
+    _run_pdftoppm(png_arguments(pdf, out_dir / stem, dpi=dpi), timeout)
     return _written_pages(out_dir, stem, PNG_SUFFIX, pdf)
 
 
@@ -330,21 +337,40 @@ def _each_page(
     pdf: Path, *, gray: bool, dpi: int, timeout: float, pages: int
 ) -> Iterator[Raster]:
     """`render_rasters`' pages, rendered one `pdftoppm -singlefile` run at a time."""
-    flags = ["-gray"] if gray else []
     suffix = GRAY_SUFFIX if gray else COLOR_SUFFIX
     with tempfile.TemporaryDirectory() as scratch:
         prefix = Path(scratch) / _SCRATCH_STEM
         written = prefix.with_name(_SCRATCH_STEM + suffix)
         for page in range(1, pages + 1):
-            number = str(page)
-            only = ["-f", number, "-l", number, "-singlefile"]
-            argv = [*flags, "-r", str(dpi), *only, "--", str(pdf), str(prefix)]
+            argv = page_arguments(pdf, prefix, gray=gray, dpi=dpi, page=page)
             _run_pdftoppm(argv, timeout)
             if not written.is_file():
                 raise RasterError(f"{PDFTOPPM} wrote no page {page} for {pdf.name}")
             data = written.read_bytes()
             written.unlink()
             yield parse_pnm(data)
+
+
+def page_arguments(
+    pdf: Path, prefix: Path, *, gray: bool, dpi: int, page: int
+) -> list[str]:
+    """`pdftoppm`'s arguments rendering `page` of `pdf` alone, to `prefix` plus its suffix.
+
+    `-singlefile` names the file `prefix` with `.pgm` (`-gray`) or `.ppm` added, unnumbered,
+    and `--` ends the options, so a PDF whose name starts with `-` is still read as a file.
+    """
+    flags = ["-gray"] if gray else []
+    number = str(page)
+    only = ["-f", number, "-l", number, "-singlefile"]
+    return [*flags, "-r", str(dpi), *only, "--", str(pdf), str(prefix)]
+
+
+def png_arguments(pdf: Path, prefix: Path, *, dpi: int) -> list[str]:
+    """`pdftoppm`'s arguments rendering every page of `pdf` to PNG, as `prefix-<page>.png`.
+
+    Page numbers are padded to the count's width (`-01` of 12); `--` ends the options.
+    """
+    return ["-png", "-r", str(dpi), "--", str(pdf), str(prefix)]
 
 
 def _pixels(points: float, dpi: int) -> int:
@@ -407,16 +433,28 @@ def _to_points(pixels: int, dpi: int) -> float:
 
 
 def _run_pdftoppm(arguments: list[str], timeout: float) -> None:
-    """Run `pdftoppm` with `arguments`, bounded by `timeout`.
+    """Run `pdftoppm` with `arguments`, bounded by `timeout` and `RENDER_MEMORY_LIMIT`.
 
     Raises:
-        RasterError: it could not be started, outlived `timeout`, or exited non-zero, the
+        RasterError: it could not be started, outlived `timeout`, passed its memory bound or
+            could not have its memory watched (killed either way), or exited non-zero, the
             last naming the last line it wrote to stderr.
     """
+    argv, limit = [PDFTOPPM, *arguments], supported_memory_limit(RENDER_MEMORY_LIMIT)
     try:
-        completed = bounded_run.run_bounded([PDFTOPPM, *arguments], timeout=timeout)
+        # Stress-tested on mutated PDFs where this tool is developed; that test is not shipped here.
+        completed = bounded_run.run_bounded(argv, timeout=timeout, memory_limit=limit)
     except subprocess.TimeoutExpired as expired:
         raise RasterError(f"{PDFTOPPM} did not finish within {timeout:g}s") from expired
+    except bounded_run.MemoryLimitExceeded as error:
+        bound = RENDER_MEMORY_LIMIT // _MIB
+        raise RasterError(
+            f"{PDFTOPPM} passed its {bound} MiB memory bound and was killed"
+        ) from error
+    except bounded_run.MemoryWatchFailed as error:
+        raise RasterError(
+            f"{PDFTOPPM}'s memory could not be watched, so it was killed"
+        ) from error
     except OSError as error:
         raise RasterError(f"{PDFTOPPM} could not be started: {error}") from error
     if completed.returncode != 0:
