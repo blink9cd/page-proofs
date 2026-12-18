@@ -79,14 +79,14 @@ class ForcedColorsRunTests(CliCase):
             Rendering("webkit", "/", 1280, 800, "light", "on"),
             Rendering("webkit", "/", 1280, 800, "light", "off"),
         ]
-        for named in ((), ("--forced-colors", "none")):
+        for index, named in enumerate(((), ("--forced-colors", "none"))):
             with self.subTest(named=named):
                 self.engine.calls.clear()
                 code, out, _ = self.run_cli(
                     "--serve",
                     str(self.site),
                     "--out",
-                    str(self.root / "runs"),
+                    str(self.root / f"runs-{index}"),
                     *_NARROW,
                     *named,
                 )

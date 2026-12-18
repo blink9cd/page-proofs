@@ -79,7 +79,7 @@ class ParserTests(unittest.TestCase):
         # Flattened: argparse wraps the epilog to the terminal width, anywhere a space falls.
         text = " ".join(lighthouse_run.build_parser().format_help().split())
         self.assertIn("default:", text)
-        self.assertIn("npm ci", text)
+        self.assertIn("npm ci --ignore-scripts", text)
         for unset in ("(default: None)", "(default: False)"):
             self.assertNotIn(unset, text)
 
@@ -148,7 +148,7 @@ class RefusalTests(ProjectCase):
             launcher.unlink()
         code, _, err = self.run_main()
         self.assertEqual(code, 2)
-        self.assertIn("npm ci", err)
+        self.assertIn("npm ci --ignore-scripts", err)
 
     def test_no_locatable_chrome_is_refused(self) -> None:
         with mock.patch.dict(os.environ, {"FAKE_NODE_MODE": "fail"}):
@@ -460,6 +460,20 @@ class CommitReadTests(ProjectCase):
         self.assertIsNone(self.summary()["src_dirty"])
         self.assertEqual(self.result("/", "mobile")["measured_runs"], 3)
         self.assertIn("timed out", err)
+
+    def test_refuses_preexisting_run_dir_and_writes_summary_atomically(self) -> None:
+        from datetime import UTC, datetime
+
+        class _FixedDatetime(datetime):
+            @classmethod
+            def now(cls, tz: object = None) -> _FixedDatetime:
+                return cls(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
+
+        (self.out / "20260102T030405Z").mkdir(parents=True)
+        with mock.patch.object(lighthouse_run, "datetime", _FixedDatetime):
+            code, _, err = self.run_main("--pages", "/", "--presets", "mobile")
+        self.assertEqual(code, 2, err)
+        self.assertFalse((self.out / "20260102T030405Z" / "summary.json").exists())
 
 
 if __name__ == "__main__":

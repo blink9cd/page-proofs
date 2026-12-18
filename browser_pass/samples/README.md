@@ -169,7 +169,8 @@ its rendering:
   its banner's tint gone the same way.
 - Each is taken before the `--prove` plants, so none shows a planted fault.
 - `report.md`'s facts say where they are, and `report.json` records each rendering's
-  `screenshot` path.
+  `screenshot` path. The run folder also gains a self-contained, script-free static `index.html`
+  gallery beside `report.md` and `report.json`.
 
 Added to the zoomed run, each picture is in device pixels: the 320x200 rendering at 400% is a
 picture 1280 pixels wide.

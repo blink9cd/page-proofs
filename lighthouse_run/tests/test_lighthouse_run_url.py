@@ -379,7 +379,7 @@ class HostedPreflightTests(_HostedCase):
             launcher.unlink()
         code, _, err = self.run_hosted()
         self.assertEqual(code, 2)
-        self.assertIn("npm ci", err)
+        self.assertIn("npm ci --ignore-scripts", err)
         self.assertFalse(self.log.exists())
 
     def test_an_expect_that_is_not_a_folder_is_refused(self) -> None:

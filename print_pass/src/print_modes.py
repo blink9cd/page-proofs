@@ -8,9 +8,10 @@ and Firefox; then `gecko_engine` prints, under a watchdog whose expiry is its ru
 Either engine prints the targets `print_redirects` resolved against the served tree: a
 declared meta refresh at its destination, an undeclared one not at all, and the report
 records both (`print_report_redirects`).
-Each writes `<out>/report.json`, prints the report's summary (findings first) and where it
-went, and returns the report's own code; a run that cannot measure honestly prints why on
-stderr, writes no report, and returns `EXIT_CANNOT_MEASURE`. The plans, that code and the
+Each writes `<out>/report.json` and `<out>/index.html`, prints the report's summary (findings
+first) and where the report went, and returns the report's own code; a run that cannot measure
+honestly prints why on stderr, writes no report, and returns `EXIT_CANNOT_MEASURE`. The plans,
+that code, and the
 message prefix are `print_plan`'s, since this module imports the PDF readers and the CLI
 imports it only once a run starts.
 
@@ -46,6 +47,7 @@ import gecko_launch
 import loopback_site
 import pdf_privacy
 import print_engine
+import print_gallery
 import print_preflight
 import print_redirects
 import print_report
@@ -369,8 +371,9 @@ def _compare_pairs(
 
 
 def _record(report: dict[str, object], out: Path) -> int:
-    """Write `report.json`, print the summary and where the report is; its exit code."""
+    """Write `report.json` and `index.html`, print the summary and report path; its exit code."""
     path = print_report.write_report(report, out)
+    print_gallery.write_gallery(report, out)
     for line in print_report.summary_lines(report):
         # A line quotes what the page chose (an animation's id, an error, a font's name):
         # each character a terminal would act on is spelled, never sent.

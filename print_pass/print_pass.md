@@ -720,6 +720,11 @@ exit 1; a _warning_ is reported and never fails it. `src/print_report.py` shapes
 is the authority for every key but `redirects`, which `src/print_report_redirects.py` adds.
 `schema` rises when a key changes meaning or leaves.
 
+`<out>/index.html` is a self-contained, script-free static HTML gallery written atomically beside
+`report.json` on every run (`make`, `read`, and `compare`), linking `report.json`, each PDF
+written inside `<out>` (in `make` mode), rendered page PNGs, and extracted text, and showing
+per-page comparison tables.
+
 A request blocked on a host the targets file expects is the warning
 `off-loopback request blocked as expected: <url>`, where any other blocked request is the
 finding `blocked off-loopback request: <url>`, a request to another port on 127.0.0.1 among

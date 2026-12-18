@@ -17,6 +17,8 @@ writes into a folder the caller names.
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
@@ -190,13 +192,24 @@ def report_document(
     }
 
 
+def _write_atomic_text(target: Path, text: str) -> None:
+    """Write ``text`` to ``target`` via an exclusive temp file and ``os.replace``."""
+    handle, temp = tempfile.mkstemp(
+        dir=target.parent, prefix=f".{target.name}.", suffix=".tmp"
+    )
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as stream:
+            stream.write(text)
+        os.replace(temp, target)
+    finally:
+        Path(temp).unlink(missing_ok=True)
+
+
 def write_report(run_dir: Path, document: Mapping[str, object], markdown: str) -> None:
     """Write the JSON record and the Markdown page into `run_dir`, creating it."""
     run_dir.mkdir(parents=True, exist_ok=True)
-    (run_dir / JSON_NAME).write_text(
-        json.dumps(document, indent=2) + "\n", encoding="utf-8", newline="\n"
-    )
-    (run_dir / MARKDOWN_NAME).write_text(markdown, encoding="utf-8", newline="\n")
+    _write_atomic_text(run_dir / JSON_NAME, json.dumps(document, indent=2) + "\n")
+    _write_atomic_text(run_dir / MARKDOWN_NAME, markdown)
 
 
 def _verdict_label(results: Sequence[RenderingResult]) -> str:

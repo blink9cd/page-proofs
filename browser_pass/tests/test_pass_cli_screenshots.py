@@ -102,6 +102,7 @@ class ScreenshotsRunTests(CliCase):
         # Each path is relative to the run folder, and names the picture the engine wrote.
         for path in recorded:
             self.assertTrue((run_dir / str(path)).is_file(), path)
+        self.assertTrue((run_dir / "index.html").is_file())
         markdown = (run_dir / MARKDOWN_NAME).read_text(encoding="utf-8")
         self.assertIn(
             "\n- Screenshots: one full-page picture of each rendering whose page load "

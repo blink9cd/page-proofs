@@ -24,8 +24,8 @@ One invocation, in order:
    (Playwright's `page.pdf()` for the shell and installed Chrome, WebDriver's Print through
    geckodriver for Firefox), then reads every PDF made and compares each backgrounds off
    and on pair. `read` reads each PDF; `compare` renders the two and compares them.
-5. **Records** `<out>/report.json`, prints its summary (findings first), and exits with
-   the report's own code.
+5. **Records** `<out>/report.json` and `<out>/index.html`, prints its summary (findings
+   first), and exits with the report's own code.
 
 **Privacy.** Only a folder the tool serves itself on loopback is ever printed, and every
 request off loopback is aborted, or under Firefox refused. `report.json` never holds a
@@ -210,8 +210,8 @@ def build_parser() -> argparse.ArgumentParser:
         required=True,
         type=Path,
         metavar="DIR",
-        help="A new folder, outside every git work tree, for the PDFs, renders, text "
-        "and report.json.",
+        help="A new folder, outside every git work tree, for the PDFs, renders, text, "
+        "report.json, and index.html gallery.",
     )
     parser.add_argument(
         "--dpi",

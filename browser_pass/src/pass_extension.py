@@ -151,14 +151,15 @@ def plan_isolation(
             extensions.append(extension)
     refusal = _engines_refusal(engines, extensions) if extensions else None
     guarded = loopback_only or bool(extensions)
-    host = urlsplit(base_url).hostname if guarded and base_url is not None else None
-    if refusal is None and host not in (None, LOOPBACK_HOST):
-        refusal = (
-            f"--loopback-only lets through {LOOPBACK_HOST} alone, and the targets file's "
-            f"base_url is on {host}: pass --serve"
-        )
-    if refusal is None and host is not None:
-        refusal = _port_refusal(str(base_url))
+    if refusal is None and guarded and base_url is not None:
+        host = urlsplit(base_url).hostname
+        if host != LOOPBACK_HOST:
+            refusal = (
+                f"--loopback-only lets through {LOOPBACK_HOST} alone, and the targets file's "
+                f"base_url is on {host}: pass --serve"
+            )
+        else:
+            refusal = _port_refusal(base_url)
     if refusal is not None:
         return refusal
     return Isolation(loopback_only=guarded, extensions=tuple(extensions))

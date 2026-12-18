@@ -36,7 +36,8 @@ cp -R print_pass/samples/site "$SITE"
 ```
 
 `--out` must be a new folder outside every git work tree, which is why it is a temp folder.
-The run prints its summary and the path of its report, `$OUT/report.json`.
+The run prints its summary and the path of its report, `$OUT/report.json`, and writes a
+self-contained, script-free static `$OUT/index.html` gallery beside it.
 
 ## What the report shows
 

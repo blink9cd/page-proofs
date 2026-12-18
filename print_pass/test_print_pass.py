@@ -89,6 +89,7 @@ _MIN_TESTS_BY_FILE: dict[str, int] = {
     "test_print_engine_fixtures.py": 4,
     "test_print_engine_network.py": 9,
     "test_print_engine_state.py": 33,
+    "test_print_gallery.py": 9,
     "test_print_judge.py": 17,
     "test_print_judge_emulation.py": 5,
     "test_print_modes.py": 16,

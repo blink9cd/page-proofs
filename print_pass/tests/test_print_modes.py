@@ -242,6 +242,9 @@ class MakeTest(_MakeCase):
             "totals: states 1, pdfs 2, findings 0, warnings 0", outcome.stdout
         )
         self.assertIn(f"report: {self.out / 'report.json'}", outcome.stdout)
+        gallery = self.out / "index.html"
+        self.assertTrue(gallery.is_file())
+        self.assertIn("pdfs/page-1--default--bg-off.pdf", gallery.read_text("utf-8"))
 
     def test_a_state_printed_one_way_is_read_and_left_uncompared(self) -> None:
         outcome = self.make(_FakeEngine(sides=(False,)), "--browsers", str(self.builds))

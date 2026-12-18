@@ -11,9 +11,12 @@ Entry point assumptions: pure functions over outcomes the runner already collect
 
 from __future__ import annotations
 
+import os
+import tempfile
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
+from pathlib import Path
 
 import audit_summary
 import commit_facts
@@ -190,3 +193,16 @@ def format_audit_table(results: Sequence[PageResult]) -> list[str]:
     return audit_summary.format_table(
         [(result.page, result.preset, result.audit_medians()) for result in results]
     )
+
+
+def write_atomic_text(target: Path, text: str) -> None:
+    """Write ``text`` to ``target`` via an exclusive temp file and ``os.replace``."""
+    handle, temp = tempfile.mkstemp(
+        dir=target.parent, prefix=f".{target.name}.", suffix=".tmp"
+    )
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as stream:
+            stream.write(text)
+        os.replace(temp, target)
+    finally:
+        Path(temp).unlink(missing_ok=True)

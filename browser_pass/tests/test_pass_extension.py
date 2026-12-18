@@ -453,6 +453,12 @@ class PlanTests(_Scratch):
             f"file's base_url names no valid port: {base_url}",
         )
 
+    def test_a_base_url_with_no_host_cannot_be_guarded(self) -> None:
+        self.assertIsInstance(
+            self._plan(("chromium",), loopback_only=True, base_url="http:"),
+            str,
+        )
+
     def test_without_the_guard_a_base_url_is_never_judged(self) -> None:
         self.assertEqual(
             self._plan(("webkit",), base_url="http://localhost:8123"),

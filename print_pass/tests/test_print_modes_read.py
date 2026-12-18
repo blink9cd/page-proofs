@@ -77,6 +77,9 @@ class ReadTest(RunCase):
         self.assertTrue((self.out / "text" / "a.txt").is_file())
         self.assertIn("totals: pdfs 2, findings 0, warnings 0", outcome.stdout)
         self.assertIn(f"report: {self.out / 'report.json'}", outcome.stdout)
+        gallery = self.out / "index.html"
+        self.assertTrue(gallery.is_file())
+        self.assertIn("b.pdf", gallery.read_text("utf-8"))
 
     def test_a_finding_exits_one(self) -> None:
         failed = PopplerError("pdfinfo exited 1: bad")
@@ -129,6 +132,9 @@ class CompareTest(RunCase):
         self.assertEqual(outcome.code, 0, outcome.stderr)
         self.assertEqual(self.report()["mode"], "compare")
         self.assertIn("a.pdf vs b.pdf: identical", outcome.stdout)
+        gallery = self.out / "index.html"
+        self.assertTrue(gallery.is_file())
+        self.assertIn("compare", gallery.read_text("utf-8"))
 
     def test_two_differing_renders_exit_one(self) -> None:
         outcome = self.compare({"render_rasters": _differing_rasters})

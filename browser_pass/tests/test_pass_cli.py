@@ -324,6 +324,22 @@ class RunTests(CliCase):
         (run_dir,) = out_dir.iterdir()
         self.assertTrue((run_dir / JSON_NAME).is_file())
 
+    def test_refuses_preexisting_run_dir(self) -> None:
+        from datetime import UTC, datetime
+
+        class _FixedDatetime(datetime):
+            @classmethod
+            def now(cls, tz: object = None) -> _FixedDatetime:
+                return cls(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
+
+        out_dir = self.root / "elsewhere"
+        (out_dir / "20260102T030405Z").mkdir(parents=True)
+        with mock.patch.object(browser_pass, "datetime", _FixedDatetime):
+            code, _, err = self.run_cli(
+                "--serve", str(self.site), "--out", str(out_dir)
+            )
+        self.assertEqual(code, 2, err)
+
 
 class CommitReadTests(CliCase):
     """The commit is read before the matrix runs, and git failing costs no report."""

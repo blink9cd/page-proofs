@@ -32,8 +32,10 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
+from urllib.parse import unquote
 
 from pass_forced_colors import NO_FORCED_COLORS, forced_colors_suffix
+from pass_url import base_url_problem
 from pass_zoom import PLAIN_ZOOM, zoom_suffix
 
 #: The engines a run can drive, in the order a full run drives them. The first one named on a
@@ -287,9 +289,14 @@ def _has_dot_segment(page: str) -> bool:
     for and read before anything renders: so every server path the targets file names is
     refused with one. A dot inside a segment (`/a.html`, `/.well-known/`) is no segment of its
     own, and a query or fragment is not part of the server path. A backslash separates segments
-    too, as it does wherever a server reads a path as a Windows one.
+    too, and the path is percent-decoded first so `/a/%2e%2e/b` is refused as well.
     """
-    return not {".", ".."}.isdisjoint(server_path(page).replace("\\", "/").split("/"))
+    path = unquote(server_path(page))
+    return not {".", ".."}.isdisjoint(path.replace("\\", "/").split("/"))
+
+
+#: Prefixes that browsers read as scheme-relative network paths rather than root paths.
+_NETWORK_PATH_PREFIXES: Final = ("//", "/\\")
 
 
 #: How every refusal of a dot segment ends.
@@ -314,6 +321,8 @@ def _parse_pages(value: object) -> tuple[str, ...]:
             raise TargetsError(f"pages holds {page!r}: start it with /")
         if _has_dot_segment(page):
             raise TargetsError(f"pages holds {page!r}: {_DOT_SEGMENT}")
+        if page.startswith(_NETWORK_PATH_PREFIXES):
+            raise TargetsError(f"pages holds {page!r}: start it with a single /")
     return tuple(dict.fromkeys(value))
 
 
@@ -362,8 +371,11 @@ def _parse_base_url(value: object) -> str | None:
     """An optional http(s) url, kept without a trailing slash so a page path joins it cleanly."""
     if value is None:
         return None
-    if not isinstance(value, str) or not value.startswith(("http://", "https://")):
+    if not isinstance(value, str):
         raise TargetsError("base_url must be an http:// or https:// url")
+    problem = base_url_problem(value)
+    if problem is not None:
+        raise TargetsError(problem)
     return value.rstrip("/")
 
 
@@ -377,7 +389,11 @@ def _parse_not_found(value: object) -> str | None:
     """
     if value is None:
         return None
-    if not isinstance(value, str) or not value.startswith("/") or value[1:2] == "/":
+    if (
+        not isinstance(value, str)
+        or not value.startswith("/")
+        or value.startswith(_NETWORK_PATH_PREFIXES)
+    ):
         raise TargetsError(
             "not_found must be a server path with one leading /, such as /404.html"
         )
@@ -414,7 +430,11 @@ def _parse_state(number: int, table: object) -> State:
             "opening with a letter or a digit"
         )
     page = table.get("page")
-    if not isinstance(page, str) or not page.startswith("/"):
+    if (
+        not isinstance(page, str)
+        or not page.startswith("/")
+        or page.startswith(_NETWORK_PATH_PREFIXES)
+    ):
         raise TargetsError(f"{where} page must be a server path: start it with /")
     if _has_dot_segment(page):
         raise TargetsError(f"{where} page {page!r}: {_DOT_SEGMENT}")

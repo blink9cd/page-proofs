@@ -341,6 +341,15 @@ class TakeTests(unittest.TestCase):
         self.run_dir = Path(scratch.name) / "20261116T120000Z"
         self.folder = self.run_dir / pass_screenshots.SCREENSHOTS_DIR_NAME
 
+    def test_write_whole_does_not_follow_predictable_part_symlink(self) -> None:
+        self.folder.mkdir(parents=True)
+        victim = self.run_dir / "victim.bin"
+        victim.write_bytes(b"keep")
+        (self.folder / ".shot.png.part").symlink_to(victim)
+        pass_screenshots._write_whole(self.folder, "shot.png", b"PNG")
+        self.assertEqual(victim.read_bytes(), b"keep")
+        self.assertEqual((self.folder / "shot.png").read_bytes(), b"PNG")
+
     def test_the_picture_is_the_engine_s_own_full_page_within_the_timeout(
         self,
     ) -> None:

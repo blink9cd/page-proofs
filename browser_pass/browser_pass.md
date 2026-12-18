@@ -528,7 +528,9 @@ one asked for. That includes an `active` rendering in an engine that forces no p
 rendering whose page load was measured and whose late-script load then faulted keeps its
 picture, since the load it shows was measured.
 
-**Where.** A `screenshots` folder inside the run folder, one file per rendering. The file
+**Where.** A `screenshots` folder inside the run folder, one file per rendering, plus a
+self-contained, script-free static `index.html` gallery written beside `report.md` and
+`report.json` linking the captured pictures and reports. The file
 name is the rendering's name made safe for any file system: its fields joined by a double
 underscore, the five every rendering has first (engine, page, size, mode, scripting), then
 the ones a rendering may add, each saying what it is (`z150` for a zoom level,
@@ -1215,8 +1217,12 @@ ignores):
   address its page's script handed the browser on to, measured in its place, or `null`.
 - `screenshots/`, with `--screenshots` only: one full-page PNG of each rendering whose page load
   was measured, named for it, or its tiles for a page past one (see "Screenshots"). A run without
-  the option writes no such folder. It is written as the run goes, and the two reports only at
-  its end, so a run that dies part way through can leave the folder with no report beside it.
+  the option writes no such folder. It is written as the run goes, and the two reports and
+  `index.html` only at its end, so a run that dies part way through can leave the folder with no
+  report beside it.
+- `index.html`, with `--screenshots` only: a self-contained, script-free static HTML gallery
+  written atomically beside `report.md` and `report.json`, linking both reports and the captured
+  screenshots.
 
 Text a page chooses, such as an element's id, a console message, or a URL it failed to load or
 its policy refused, reaches `report.md` written so that it cannot break the line or the table it

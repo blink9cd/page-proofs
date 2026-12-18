@@ -29,9 +29,10 @@ One invocation, in order:
    extension option, that engine's every context loads the extension, confirmed before it is
    measured; with `--loopback-only` (implied by an extension) no request leaves 127.0.0.1.
    With `--screenshots` it keeps a picture of each rendering measured, taken before any plant.
-4. **Records** `report.json` and `report.md` in a new timestamped folder, compares every engine's
-   layout with the first engine's, names each page whose motion was stilled before it was
-   measured (or left running), prints the verdict, and exits 0 / 1 / 2.
+4. **Records** `report.json` and `report.md` (plus `index.html` with `--screenshots`) in a new
+   timestamped folder, compares every engine's layout with the first engine's, names each page
+   whose motion was stilled before it was measured (or left running), prints the verdict, and exits
+   0 / 1 / 2.
 
 Exit codes: `0` every detector silent (and every plant caught); `1` a detector found something,
 or missed its plant; `2` the run could not measure honestly. The detectors, the matrix and the
@@ -74,6 +75,7 @@ import pass_args
 import pass_extension
 import pass_facts
 import pass_forced_colors
+import pass_gallery
 import pass_matrix
 import pass_motion
 import pass_progress
@@ -161,7 +163,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
             "Render a site's pages across engines, viewports (phones in both orientations), "
-            "light and dark, scripts on and off; run the layout, console, network and CSP "
+            "light and dark, scripts on and off; run the layout, console, network, and CSP "
             "detectors on every rendering, and in Chromium the late-script layout-shift detector."
         ),
         formatter_class=help_formatter.UnsetHidingFormatter,
@@ -218,7 +220,8 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         default=None,
         help="Also keep a full-page PNG of every rendering measured, in a "
-        f"{pass_screenshots.SCREENSHOTS_DIR_NAME}/ folder inside the run folder.",
+        f"{pass_screenshots.SCREENSHOTS_DIR_NAME}/ folder inside the run folder, and write a "
+        "static index.html gallery beside the reports.",
     )
     parser.add_argument(
         "--require-csp",
@@ -346,6 +349,7 @@ def measure(plan: Plan, engine: _Engine) -> _Measured:
         left_out = pass_progress.states_left_out(plan.targets, plan.renderings)
         if left_out is not None:
             _say(left_out)
+        plan.run_dir.mkdir(parents=True, exist_ok=False)
         versions, results = engine.run_matrix(
             renderings,
             base_url,
@@ -385,9 +389,10 @@ def record(
     commit: commit_facts.CommitFacts,
     measured: _Measured,
 ) -> int:
-    """Write the report, print any motion stilled, the verdict and where the report is.
+    """Write the report (plus `index.html` with `--screenshots`) and print the summary.
 
-    Returns the exit code, which motion never changes.
+    Prints any motion stilled, the verdict, and where the report is. Returns the exit code, which
+    motion never changes.
     """
     base_url, redirects, versions, results = measured
     facts = pass_report.RunFacts(
@@ -412,6 +417,8 @@ def record(
     document = pass_report.report_document(results, comparisons, facts)
     markdown = pass_report.report_markdown(results, comparisons, facts)
     pass_report.write_report(plan.run_dir, document, markdown)
+    if plan.screenshots:
+        pass_gallery.write_gallery(plan.run_dir, document)
     for motion in pass_motion.motion_lines(results):
         _say(motion)
     report = plan.run_dir / pass_report.MARKDOWN_NAME

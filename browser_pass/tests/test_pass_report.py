@@ -230,6 +230,19 @@ class DocumentTests(unittest.TestCase):
             "# report\n",
         )
 
+    def test_write_report_replaces_symlink_without_overwriting_target(self) -> None:
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        run_dir = Path(scratch.name) / "run"
+        run_dir.mkdir()
+        victim = Path(scratch.name) / "victim.txt"
+        victim.write_text("keep", encoding="utf-8", newline="\n")
+        (run_dir / pass_report.JSON_NAME).symlink_to(victim)
+        (run_dir / pass_report.MARKDOWN_NAME).symlink_to(victim)
+        document = pass_report.report_document([_result()], [], _FACTS)
+        pass_report.write_report(run_dir, document, "# report\n")
+        self.assertEqual(victim.read_text(encoding="utf-8"), "keep")
+
 
 class MarkdownTests(unittest.TestCase):
     """The page a person reads: verdict first, then only the sections with something in them."""

@@ -52,6 +52,7 @@ import hashlib
 import math
 import os
 import string
+import tempfile
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -385,10 +386,11 @@ def _write_whole(folder: Path, name: str, picture: bytes) -> None:
         OSError: the folder, the temporary file, or the move failed.
     """
     folder.mkdir(parents=True, exist_ok=True)
-    temporary = folder / f".{name}{_PART_SUFFIX}"
+    handle, temp = tempfile.mkstemp(dir=folder, prefix=f".{name}.", suffix=_PART_SUFFIX)
     try:
-        temporary.write_bytes(picture)
-        os.replace(temporary, folder / name)
+        with os.fdopen(handle, "wb") as stream:
+            stream.write(picture)
+        os.replace(temp, folder / name)
     except OSError:
-        temporary.unlink(missing_ok=True)
+        Path(temp).unlink(missing_ok=True)
         raise

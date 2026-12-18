@@ -2,6 +2,21 @@
 
 Notable changes to this project, newest first.
 
+## 0.6.0 - 2026-12-17
+
+### Added
+
+- `browser_pass`: writes a self-contained, script-free `index.html` gallery beside
+  `report.json` and `report.md` whenever `--screenshots` is passed, listing verdict, run
+  metadata, cross-engine differences, and every rendering's screenshot tiles.
+- `print_pass`: writes a self-contained, script-free `index.html` gallery beside
+  `report.json` on every run (`make`, `read`, and `compare`), linking each PDF written in
+  `make` mode, rendered page PNGs, and extracted text, and showing per-page comparison tables.
+- `bounded_run`: `cpu_observer=` (`CpuObserver`) records a direct child's CPU seconds
+  (`ru_utime + ru_stime`) from `os.wait4` at the reap (macOS, BSD, and Linux) for
+  `run_bounded` and `run_bounded_bytes`.
+- Copy-paste GitHub Actions `browser_pass` workflow snippet in `README.md`.
+
 ## 0.5.0 - 2026-12-07
 
 ### Added

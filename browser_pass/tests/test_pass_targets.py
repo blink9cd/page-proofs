@@ -192,6 +192,42 @@ class ParseTargetsTests(unittest.TestCase):
             ):
                 pass_targets.parse_targets(_with(base_url=url))
 
+    def test_refuses_malformed_or_credentialed_base_url(self) -> None:
+        bad_urls = (
+            "http://",
+            "https://",
+            "http://evil.example\\@127.0.0.1:8080",
+            "http://user:secret@127.0.0.1:8080",
+            "http://127.0.0.1:8080/\r\nx",
+            "http://127.0.0.1:8080/?q=1",
+            "http://127.0.0.1:8080/#frag",
+            "http://127.0.0.1:99999",
+            "http://exam%70le.com",
+            "http://caf\u00e9.example",
+            "http://127.0.0.1:8080/caf\u00e9",
+            "http://a..b.example",
+            "http://[::1",
+        )
+        for url in bad_urls:
+            with (
+                self.subTest(url=url),
+                self.assertRaises(pass_targets.TargetsError) as caught,
+            ):
+                pass_targets.parse_targets(_with(base_url=url))
+            self.assertNotIn("secret", str(caught.exception))
+
+    def test_refuses_network_path_prefixes_and_encoded_dot_segments(self) -> None:
+        for bad in ("//127.0.0.1:9000/secret", "/\\evil.example/", "/a/%2e%2e/b"):
+            with self.subTest(bad=bad):
+                with self.assertRaises(pass_targets.TargetsError):
+                    pass_targets.parse_targets(_with(pages=[bad]))
+                with self.assertRaises(pass_targets.TargetsError):
+                    pass_targets.parse_targets(
+                        _with(state=[{"name": "s1", "page": bad}])
+                    )
+                with self.assertRaises(pass_targets.TargetsError):
+                    pass_targets.parse_targets(_with(not_found=bad))
+
     def test_refuses_no_viewports(self) -> None:
         not_viewport_arrays: tuple[object, ...] = (
             [],

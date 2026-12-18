@@ -155,7 +155,7 @@ def build_parser() -> argparse.ArgumentParser:
         ),
         formatter_class=help_formatter.UnsetHidingFormatter,
         epilog=(
-            "Prerequisites: run `npm ci` in the project first, so node_modules/.bin/lighthouse "
+            "Prerequisites: run `npm ci --ignore-scripts` in the project first, so node_modules/.bin/lighthouse "
             "is the pinned version; node and Google Chrome must be installed. Leave the machine "
             "otherwise idle while it runs, or the timings measure that load instead. "
             "Exit codes: 0 every run measured, 1 a run failed, 2 the measurement could not start."
@@ -284,7 +284,7 @@ def preflight_problem(root: Path, target: run_target.Target) -> str | None:
     """Why `root` cannot measure `target`, or `None` when it can."""
     problem = run_target.tree_problem(root, target)
     if problem is None and lighthouse_binary(root) is None:
-        return f"no pinned Lighthouse at {LIGHTHOUSE_BIN} under {root}: run `npm ci` there first"
+        return f"no pinned Lighthouse at {LIGHTHOUSE_BIN} under {root}: run `npm ci --ignore-scripts` there first"
     return problem
 
 
@@ -405,8 +405,8 @@ def record_results(
         commit=commit,
         chrome=chrome,
     )
-    (run_dir / SUMMARY_NAME).write_text(
-        json.dumps(summary, indent=2) + "\n", encoding="utf-8", newline="\n"
+    run_summary.write_atomic_text(
+        run_dir / SUMMARY_NAME, json.dumps(summary, indent=2) + "\n"
     )
     dirty = f" ({plan.target.tree} has uncommitted edits)" if commit.dirty else ""
     _say(f"commit {commit.sha or 'unknown'}{dirty}")
@@ -476,6 +476,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     run_dir: Path = (args.out or root / RESULTS_SUBDIR) / stamp
     commit = read_commit(target.tree)
     try:
+        run_dir.mkdir(parents=True, exist_ok=False)
         outcomes = confirm_and_measure(root, plan, chrome, run_dir / REPORTS_SUBDIR)
     except (OSError, loopback_site.SiteServeError) as error:
         _warn(f"cannot measure {target.where}: {error}")

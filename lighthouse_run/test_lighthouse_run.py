@@ -27,7 +27,7 @@ sys.path.insert(0, str(_HERE))
 _MIN_TESTS_BY_FILE: dict[str, int] = {
     "test_lighthouse_run_audit_summary.py": 18,
     "test_lighthouse_run_audits.py": 36,
-    "test_lighthouse_run_cli.py": 40,
+    "test_lighthouse_run_cli.py": 41,
     "test_lighthouse_run_facts.py": 7,
     "test_lighthouse_run_pages.py": 20,
     "test_lighthouse_run_report.py": 23,
