@@ -14,13 +14,16 @@ from _cli_fixtures import TARGETS, CliCase, launch_path
 import contextlib
 import io
 import json
+import math
 import os
 import sys
+import threading
 import unittest
 from typing import Any
 from unittest import mock
 
 import browser_pass
+import pass_bounds
 import pass_extension
 import pass_facts
 from pass_motion import Motion
@@ -145,6 +148,19 @@ class RefusalTests(CliCase):
         code, _, err = self.run_cli("--serve", str(self.site))
         self.assertEqual(code, 2)
         self.assertIn("cannot launch webkit", err)
+
+    def test_refuses_timeout_whose_derived_rendering_bound_exceeds_limit(self) -> None:
+        # Fits the base 22x rendering bound, but --screenshots adds 2x and pushes past TIMEOUT_MAX.
+        max_base = math.floor(
+            (threading.TIMEOUT_MAX - pass_bounds.RENDER_BOUND_MARGIN_SECONDS)
+            / pass_bounds.RENDER_BOUND_TIMEOUTS
+        )
+        code, _, err = self.run_cli(
+            "--serve", str(self.site), "--screenshots", "--timeout", str(max_base)
+        )
+        self.assertEqual(code, 2)
+        self.assertIn(str(math.floor(threading.TIMEOUT_MAX)), err)
+        self.assertEqual(self.engine.calls, [])
 
 
 class RunTests(CliCase):
@@ -402,6 +418,26 @@ class CommitReadTests(CliCase):
         markdown = (self.only_run_dir() / MARKDOWN_NAME).read_text(encoding="utf-8")
         self.assertIn("- Commit: unknown\n", markdown)
         self.assertIn("timed out", err)
+
+    def test_omitting_out_creates_private_temp_dir_and_prints_it(self) -> None:
+        code, out, err = self.run_cli("--serve", str(self.site), "--engines", "webkit")
+        self.assertEqual(code, 0, err)
+        self.assertIn("output: ", out)
+        self.assertFalse((self.root / "browser_pass_runs").exists())
+        run_dir = self.only_run_dir()
+        self.assertTrue((run_dir / MARKDOWN_NAME).is_file())
+        self.assertFalse(run_dir.is_relative_to(self.root))
+
+    def test_omitting_out_does_not_create_temp_dir_when_playwright_missing(
+        self,
+    ) -> None:
+        with (
+            mock.patch.object(browser_pass, "_load_engine", return_value=None),
+            mock.patch.object(browser_pass.tempfile, "mkdtemp") as mkdtemp,
+        ):
+            code, _out, _err = self.run_cli("--serve", str(self.site))
+        self.assertEqual(code, 2)
+        mkdtemp.assert_not_called()
 
 
 class LoadEngineTests(unittest.TestCase):

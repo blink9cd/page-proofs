@@ -85,25 +85,25 @@ command and says what each rendering should report.
 
 ## Options
 
-| Option                     | Default                                                    | Meaning                                                                                                                                                                                                                                                                                                                                               |
-| -------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--targets PATH`           | required                                                   | TOML file naming the pages and viewports (see "The targets file").                                                                                                                                                                                                                                                                                    |
-| `--serve PATH`             | none                                                       | Folder to serve on loopback and measure. Without it, the targets file's `base_url`.                                                                                                                                                                                                                                                                   |
-| `--engines NAME ...`       | `chromium firefox webkit`                                  | Engines to render in. The first is the reference the others are compared against.                                                                                                                                                                                                                                                                     |
-| `--orientations NAME ...`  | `portrait landscape`                                       | Which orientations of a rotating (phone) viewport run. A fixed viewport always runs.                                                                                                                                                                                                                                                                  |
-| `--modes NAME ...`         | `light dark`                                               | Color schemes, set with the engine's own `prefers-color-scheme` emulation.                                                                                                                                                                                                                                                                            |
-| `--scripts NAME ...`       | `on off`                                                   | Scripting on, and off through the engine's own switch. Never a CSP.                                                                                                                                                                                                                                                                                   |
-| `--zoom PERCENT ...`       | `100`                                                      | Desktop zoom levels, each a whole percent from 100 to 500. `100` is every viewport as written; any other renders the targets file's `zoom_base` viewport divided by the factor, at that pixel density (see "Zoom").                                                                                                                                   |
-| `--forced-colors NAME ...` | `none`                                                     | Forced colors, `none` or `active`, through the engine's own emulation and read back in the page. `none` is every rendering as it always was; `active` renders each with a forced palette emulated, and a value listed twice runs once. The pinned WebKit forces no palette, so name `--engines chromium firefox` with `active` (see "Forced colors"). |
-| `--browsers PATH`          | see "Installing the engines"                               | Folder holding the engine builds.                                                                                                                                                                                                                                                                                                                     |
-| `--out PATH`               | none: a `browser_pass_runs` folder beside the targets file | Folder receiving one new timestamped run folder. The default is gitignored.                                                                                                                                                                                                                                                                           |
-| `--timeout SECONDS`        | `30.0`                                                     | Seconds allowed for each step of a page: its load, its settle, each action of a state, and each wait of the late-script load.                                                                                                                                                                                                                         |
-| `--prove`                  | off                                                        | Also plant one fault per detector in every rendering, and fail if one goes uncaught.                                                                                                                                                                                                                                                                  |
-| `--screenshots`            | off                                                        | Also keep a full-page PNG of every rendering measured, in a `screenshots` folder inside the run folder, taken before any `--prove` plant (see "Screenshots").                                                                                                                                                                                         |
-| `--require-csp`            | off                                                        | Also find each page as it loads, scripts on and off, whose markup declares no Content-Security-Policy meta. Never a state.                                                                                                                                                                                                                            |
-| `--chromium-extension DIR` | none                                                       | An unpacked extension folder holding `manifest.json`, loaded into every Chromium context, in Chromium's full build. Implies `--loopback-only` (see "Measuring with an extension").                                                                                                                                                                    |
-| `--firefox-extension XPI`  | none                                                       | A Mozilla-signed `.xpi` whose manifest gives a gecko id, sideloaded into every Firefox context's throwaway profile. Implies `--loopback-only`.                                                                                                                                                                                                        |
-| `--loopback-only`          | off                                                        | Refuse requests off the served origin in Chromium (full build) and Firefox, off 127.0.0.1 in WebKit, whose other loopback ports and UDP stay open: an extension run's baseline.                                                                                                                                                                       |
+| Option                     | Default                                               | Meaning                                                                                                                                                                                                                                                                                                                                               |
+| -------------------------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--targets PATH`           | required                                              | TOML file naming the pages and viewports (see "The targets file").                                                                                                                                                                                                                                                                                    |
+| `--serve PATH`             | none                                                  | Folder to serve on loopback and measure. Without it, the targets file's `base_url`.                                                                                                                                                                                                                                                                   |
+| `--engines NAME ...`       | `chromium firefox webkit`                             | Engines to render in. The first is the reference the others are compared against.                                                                                                                                                                                                                                                                     |
+| `--orientations NAME ...`  | `portrait landscape`                                  | Which orientations of a rotating (phone) viewport run. A fixed viewport always runs.                                                                                                                                                                                                                                                                  |
+| `--modes NAME ...`         | `light dark`                                          | Color schemes, set with the engine's own `prefers-color-scheme` emulation.                                                                                                                                                                                                                                                                            |
+| `--scripts NAME ...`       | `on off`                                              | Scripting on, and off through the engine's own switch. Never a CSP.                                                                                                                                                                                                                                                                                   |
+| `--zoom PERCENT ...`       | `100`                                                 | Desktop zoom levels, each a whole percent from 100 to 500. `100` is every viewport as written; any other renders the targets file's `zoom_base` viewport divided by the factor, at that pixel density (see "Zoom").                                                                                                                                   |
+| `--forced-colors NAME ...` | `none`                                                | Forced colors, `none` or `active`, through the engine's own emulation and read back in the page. `none` is every rendering as it always was; `active` renders each with a forced palette emulated, and a value listed twice runs once. The pinned WebKit forces no palette, so name `--engines chromium firefox` with `active` (see "Forced colors"). |
+| `--browsers PATH`          | see "Installing the engines"                          | Folder holding the engine builds.                                                                                                                                                                                                                                                                                                                     |
+| `--out PATH`               | none: a private temp directory outside the repository | Folder receiving one new timestamped run folder. When omitted, a new private temp directory is created and printed.                                                                                                                                                                                                                                   |
+| `--timeout SECONDS`        | `30.0`                                                | Seconds allowed for each step of a page: its load, its settle, each action of a state, and each wait of the late-script load.                                                                                                                                                                                                                         |
+| `--prove`                  | off                                                   | Also plant one fault per detector in every rendering, and fail if one goes uncaught.                                                                                                                                                                                                                                                                  |
+| `--screenshots`            | off                                                   | Also keep a full-page PNG of every rendering measured, in a `screenshots` folder inside the run folder, taken before any `--prove` plant (see "Screenshots").                                                                                                                                                                                         |
+| `--require-csp`            | off                                                   | Also find each page as it loads, scripts on and off, whose markup declares no Content-Security-Policy meta. Never a state.                                                                                                                                                                                                                            |
+| `--chromium-extension DIR` | none                                                  | An unpacked extension folder holding `manifest.json`, loaded into every Chromium context, in Chromium's full build. Implies `--loopback-only` (see "Measuring with an extension").                                                                                                                                                                    |
+| `--firefox-extension XPI`  | none                                                  | A Mozilla-signed `.xpi` whose manifest gives a gecko id, sideloaded into every Firefox context's throwaway profile. Implies `--loopback-only`.                                                                                                                                                                                                        |
+| `--loopback-only`          | off                                                   | Refuse requests off the served origin in Chromium (full build) and Firefox, off 127.0.0.1 in WebKit, whose other loopback ports and UDP stay open: an extension run's baseline.                                                                                                                                                                       |
 
 ## The targets file
 
@@ -1094,23 +1094,27 @@ Firefox, where a page's script could otherwise reach whatever else listens on th
 loopback, a development server or a local API. What each engine is launched with, and what that
 guards:
 
-- **Chromium** is launched with `--proxy-server=http://127.0.0.1:9` and
-  `--proxy-bypass-list=<-loopback>;127.0.0.1:<served port>`, so every request but the served
-  origin's, a WebSocket's included, goes to a proxy nothing listens on. `<-loopback>` removes
+- **Chromium** is launched with `--proxy-server=http://127.0.0.1:<refusing port>` and
+  `--proxy-bypass-list=<-loopback>;127.0.0.1:<served port>`, where `<refusing port>` is an
+  unused ephemeral loopback port chosen for the run so every request but the served origin's, a
+  WebSocket's included, goes to a proxy nothing listens on (even on hosts with the RFC 863
+  discard service active on port 9). `<-loopback>` removes
   Chromium's implicit loopback bypass, and comes first because Chromium reads the list last rule
   first. Also `--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`, so no name resolves
   but `127.0.0.1`, an IP literal included;
   `--webrtc-ip-handling-policy=disable_non_proxied_udp`, so WebRTC sends no UDP, since an HTTP
   proxy carries none; and `--disable-quic`.
-- **Firefox** sends every request but the served origin's to a manual proxy on `127.0.0.1:9`,
+- **Firefox** sends every request but the served origin's to a manual proxy on
+  `127.0.0.1:<refusing port>`,
   loopback's included (`network.proxy.allow_hijacking_localhost` on, and
   `network.proxy.no_proxies_on` naming the served `127.0.0.1:<port>` alone), which no add-on may
   bypass (`network.proxy.allow_bypass` off). The served origin stays a secure context
   (`network.proxy.testing_localhost_is_secure_when_hijacked`), as loopback is. It has no WebRTC,
-  WebTransport or HTTP/3 at all (`media.peerconnection.enabled`, `network.webtransport.enabled`
+  WebTransport, or HTTP/3 at all (`media.peerconnection.enabled`, `network.webtransport.enabled`,
   and `network.http.http3.enable` off) and prefetches no name lookups
   (`network.dns.disablePrefetch`).
-- **WebKit** sends its page's requests but loopback's to `http://127.0.0.1:9` through
+- **WebKit** sends its page's requests but loopback's to `http://127.0.0.1:<refusing port>`
+  through
   Playwright's `proxy` option, and that is all. Its bypass names the loopback host, so every
   port on it stays reachable: a page's script in WebKit can reach anything listening on the
   machine's loopback. Playwright gives WebKit no switch for its UDP either, so WebRTC in it is
@@ -1125,10 +1129,11 @@ the connection a `preconnect` link makes, so they were not added: a guard that h
 channels would read as one that holds them all. Holding WebKit would need a forwarding proxy of
 the tool's own in front of its every request, which it does not have.
 
-Measured in the live suite, with nothing listening on port 9: an image off loopback fails as
-`net::ERR_PROXY_CONNECTION_FAILED`, `NS_ERROR_PROXY_CONNECTION_REFUSED` and, in WebKit, in its
-platform network stack's words, `Could not connect to the server.` on macOS and `Could not
-connect to proxy server 127.0.0.1: Connection refused` on Linux, while loopback still loads. An
+Measured in the live suite against the unused loopback proxy port: an image off loopback fails as
+`net::ERR_PROXY_CONNECTION_FAILED`, `NS_ERROR_PROXY_CONNECTION_REFUSED`, and, in WebKit, in its
+platform network stack's words, `Could not connect to the server.` on macOS, `Could not connect
+to proxy server 127.0.0.1: Connection refused` on Linux, and `Could not connect to server` on
+Windows, while loopback still loads. An
 image, a fetch and a WebSocket to another loopback port reach nothing in Chromium and Firefox,
 and reach it in WebKit. And a WebRTC connection to a STUN server on a loopback UDP port sends it
 nothing in Chromium once its ICE candidates are gathered, finds no `RTCPeerConnection` in
@@ -1167,9 +1172,8 @@ by its manifest's name and version, with the gecko id for Firefox (`extensions`)
 
 ## What it writes
 
-A new folder per run, named for its start time in UTC, under `--out` (by default a
-`browser_pass_runs` folder beside the targets file, which this repository's `.gitignore`
-ignores):
+A new folder per run, named for its start time in UTC, under `--out` (without it, a new private
+temp directory outside the repository, whose path is printed):
 
 - `report.md`, for reading: the verdict, the facts (commit, served tree, engine versions,
   whether `--require-csp` was on, whether off-loopback requests were refused and each engine's
@@ -1310,9 +1314,9 @@ WebKit its page's requests to another host do not, while a request to another lo
 WebRTC's UDP still can.
 
 Screenshots (`--screenshots`) are pictures of the served pages, so they hold whatever those
-pages show. They are written into the run folder and nowhere else, which by default is under
-the gitignored `browser_pass_runs`; with `--out` they go where it says, and keeping that
-folder out of a repository is then the caller's to see to. The tool never reads a picture
+pages show. They are written into the run folder and nowhere else, which by default is in a
+private temp directory outside the repository; with `--out` they go where it says, and keeping
+that folder out of a repository is then the caller's to see to. The tool never reads a picture
 back, sends none anywhere, and takes none of anything but the page it is measuring: the
 engine's own screenshot of its own page, never the screen.
 

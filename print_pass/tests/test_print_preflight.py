@@ -186,7 +186,10 @@ class UnverifiableOutTest(_OutCase):
         )
         reason = print_preflight.refuse_out(inner / "out") or ""
         self.assertIn("cannot verify that --out", reason)
-        self.assertIn("git exited 128: fatal: not a git repository", reason)
+        self.assertRegex(
+            reason,
+            r"git exited 128: fatal: (?:not a git repository|gitfile does not point to a valid repository)",
+        )
 
     def test_the_outside_phrase_counts_only_where_it_opens_a_line(self) -> None:
         # A dangling `.git` file's fatal line names the path it points at, and a path can
@@ -334,6 +337,108 @@ class LockfileTest(unittest.TestCase):
             name for name, entry in packages.items() if "hasInstallScript" in entry
         ]
         self.assertEqual(scripted, [])
+
+
+class DefaultOutDirTest(unittest.TestCase):
+    """Omitting --out creates a private temp directory outside the repository."""
+
+    def test_default_out_dir_is_new_and_outside_git(self) -> None:
+        import shutil  # noqa: PLC0415 - local to this test
+
+        out = print_preflight.default_out_dir()
+        try:
+            self.assertTrue(out.parent.is_dir())
+            self.assertFalse(out.exists())
+            self.assertIsNone(print_preflight.refuse_out(out))
+        finally:
+            shutil.rmtree(out.parent, ignore_errors=True)
+
+    def test_main_omitting_out_prints_temp_dir_for_read_and_make(self) -> None:
+        import shutil  # noqa: PLC0415 - local to this test
+        import tempfile  # noqa: PLC0415 - local to this test
+
+        import print_pass  # noqa: PLC0415 - local to this test
+        from _print_pass_fixtures import run_main  # noqa: PLC0415 - local to this test
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            pdf = root / "sample.pdf"
+            pdf.write_bytes(b"%PDF-1.4\n")
+            fake_runs = mock.Mock()
+            fake_runs.run_read.return_value = 0
+            fake_runs.run_make.return_value = 0
+            with (
+                mock.patch.object(print_pass, "_load_runs", return_value=fake_runs),
+                mock.patch.object(
+                    print_pass.print_preflight, "refuse_out", return_value=None
+                ),
+                mock.patch.object(
+                    print_pass.print_preflight, "missing_poppler", return_value=None
+                ),
+            ):
+                read_out = run_main("--mode", "read", "--pdf", str(pdf))
+                make_out = run_main("--mode", "make", "--serve", str(root))
+            self.assertEqual(read_out.code, 0, read_out.stderr)
+            self.assertIn("print_pass: output: ", read_out.stdout)
+            self.assertEqual(make_out.code, 0, make_out.stderr)
+            self.assertIn("print_pass: output: ", make_out.stdout)
+            for plan in (
+                fake_runs.run_read.call_args.args[0],
+                fake_runs.run_make.call_args.args[0],
+            ):
+                shutil.rmtree(plan.out.parent, ignore_errors=True)
+
+    def test_main_omitting_out_does_not_leak_temp_dir_on_refusal(self) -> None:
+        import tempfile  # noqa: PLC0415 - local to this test
+
+        import print_pass  # noqa: PLC0415 - local to this test
+        from _print_pass_fixtures import run_main  # noqa: PLC0415 - local to this test
+
+        with tempfile.TemporaryDirectory() as folder:
+            pdf = Path(folder) / "sample.pdf"
+            pdf.write_bytes(b"%PDF-1.4\n")
+            with (
+                mock.patch.object(
+                    print_pass.print_preflight,
+                    "missing_poppler",
+                    return_value="poppler missing",
+                ),
+                mock.patch.object(
+                    print_pass.print_preflight, "default_out_dir"
+                ) as mk_default,
+            ):
+                outcome = run_main("--mode", "read", "--pdf", str(pdf))
+            self.assertEqual(outcome.code, 2)
+            mk_default.assert_not_called()
+
+            created: list[Path] = []
+            real_default = print_preflight.default_out_dir
+
+            def tracking_default() -> Path:
+                out = real_default()
+                created.append(out)
+                return out
+
+            with (
+                mock.patch.object(print_pass, "_load_runs", return_value=mock.Mock()),
+                mock.patch.object(
+                    print_pass.print_preflight, "missing_poppler", return_value=None
+                ),
+                mock.patch.object(
+                    print_pass.print_preflight,
+                    "default_out_dir",
+                    side_effect=tracking_default,
+                ),
+                mock.patch.object(
+                    print_pass.print_preflight,
+                    "refuse_out",
+                    return_value="refused",
+                ),
+            ):
+                outcome2 = run_main("--mode", "read", "--pdf", str(pdf))
+            self.assertEqual(outcome2.code, 2)
+            self.assertEqual(len(created), 1)
+            self.assertFalse(created[0].parent.exists())
 
 
 if __name__ == "__main__":

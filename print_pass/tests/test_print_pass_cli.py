@@ -133,11 +133,11 @@ class HelpTest(unittest.TestCase):
         ):
             self.assertIn(needed, text)
 
-    def test_mode_and_out_are_required(self) -> None:
+    def test_mode_is_required_and_out_is_optional(self) -> None:
         outcome = run_main()
         self.assertEqual(outcome.code, 2)
-        self.assertIn("--mode", outcome.stderr)
-        self.assertIn("--out", outcome.stderr)
+        self.assertIn("required: --mode", outcome.stderr)
+        self.assertIn("[--out DIR]", outcome.stderr)
 
 
 class MakeRefusalTest(_FolderCase):
@@ -168,10 +168,11 @@ class MakeRefusalTest(_FolderCase):
         )
 
     def test_a_page_with_a_dot_segment_is_a_planning_refusal(self) -> None:
-        self.assert_refused(
-            *self.make("--serve", str(self.site), "--page", "/../secret.html"),
-            says="a . or .. segment",
-        )
+        with ready_host():
+            self.assert_refused(
+                *self.make("--serve", str(self.site), "--page", "/../secret.html"),
+                says="a . or .. segment",
+            )
 
     def test_a_viewport_that_is_not_width_by_height(self) -> None:
         self.assert_refused(

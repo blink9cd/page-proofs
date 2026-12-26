@@ -57,6 +57,7 @@ import sys
 import threading
 import traceback
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Final, get_args
 
@@ -129,8 +130,7 @@ _MAKE_DESTS: Final = (
 _PDF_DEST: Final = "pdf"
 _MODE_DESTS: Final = (*_MAKE_DESTS, _PDF_DEST)
 
-#: The make options `--engine firefox` refuses, by argparse dest, each with why. Refused
-#: when given at all, as an option of another mode is, even at a value Firefox would honor.
+#: The make options `--engine firefox` refuses, by argparse dest, each with why.
 _NOT_FIREFOX: Final = (
     ("header_footer", "WebDriver's Print never prints a header or footer"),
     ("browsers", "it names Playwright's engine builds, and Firefox is none of them"),
@@ -207,11 +207,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--out",
-        required=True,
         type=Path,
+        default=None,
         metavar="DIR",
         help="A new folder, outside every git work tree, for the PDFs, renders, text, "
-        "report.json, and index.html gallery.",
+        "report.json, and index.html gallery. Without it, a private temp directory "
+        "outside every repository is created and printed.",
     )
     parser.add_argument(
         "--dpi",
@@ -309,12 +310,7 @@ def _add_make_options(parser: argparse.ArgumentParser) -> None:
 def _parse(
     parser: argparse.ArgumentParser, argv: Sequence[str] | None
 ) -> tuple[argparse.Namespace, frozenset[str]]:
-    """Parse `argv`; return every option with its default filled in, and which were given.
-
-    Each mode-specific option starts as None, so one still None after parsing was not given
-    (no option's type makes a None), and only then gets the parser's default. Filling it
-    after, not before, is also what keeps `--page` from appending to its own default.
-    """
+    """Parse `argv`, returning populated args and the set of explicitly given mode dests."""
     unset = argparse.Namespace(**dict.fromkeys(_MODE_DESTS))
     args = parser.parse_args(argv, unset)
     given = frozenset(dest for dest in _MODE_DESTS if getattr(args, dest) is not None)
@@ -336,12 +332,7 @@ def _validate_args(
 def _validate_make(
     parser: argparse.ArgumentParser, args: argparse.Namespace, given: frozenset[str]
 ) -> MakePlan:
-    """A make run: a folder to serve, no --pdf, and a viewport that parses.
-
-    Under `--engine firefox`, `--header-footer` and `--browsers` are refused too, given at
-    all: WebDriver's Print prints no header or footer, and Firefox is none of Playwright's
-    engine builds.
-    """
+    """Validate a make run: `--serve`, no `--pdf`, valid viewport, and Firefox exclusions."""
     if _PDF_DEST in given:
         parser.error(f"--mode {READ} and {COMPARE} alone take --pdf")
     if args.engine == FIREFOX:
@@ -356,7 +347,7 @@ def _validate_make(
         viewport = parse_viewport(args.viewport)
     except TargetsError as error:
         parser.error(str(error))
-    out: Path = args.out
+    out = args.out if args.out is not None else Path()
     settings = EngineSettings(
         engine=args.engine,
         backgrounds=args.backgrounds,
@@ -377,11 +368,7 @@ def _validate_make(
 
 
 def _refuse_for_firefox(parser: argparse.ArgumentParser, given: frozenset[str]) -> None:
-    """Refuse a make option `--engine firefox` cannot use, naming it and why (exit 2).
-
-    Checked before `--browsers` is looked for on disk: whether the folder is there does not
-    matter to an engine that would never read it.
-    """
+    """Refuse a make option `--engine firefox` cannot use, naming it and why (exit 2)."""
     for dest, why in _NOT_FIREFOX:
         if dest in given:
             option = f"--{dest.replace('_', '-')}"
@@ -391,10 +378,7 @@ def _refuse_for_firefox(parser: argparse.ArgumentParser, given: frozenset[str]) 
 def _validate_pdfs(
     parser: argparse.ArgumentParser, args: argparse.Namespace, given: frozenset[str]
 ) -> ReadPlan:
-    """A read or compare run: no make option, and the PDFs its mode takes, each a file.
-
-    --timeout bounds each poppler call, and the pypdf and pdfminer reads of each PDF.
-    """
+    """Validate a read or compare run: no make options, and existing PDF files."""
     foreign = [f"--{dest.replace('_', '-')}" for dest in _MAKE_DESTS if dest in given]
     if foreign:
         parser.error(f"--mode {MAKE} alone takes {', '.join(foreign)}")
@@ -408,9 +392,10 @@ def _validate_pdfs(
             parser.error(f"--pdf {pdf} is not a file")
     if args.mode == READ:
         _refuse_shared_names(parser, pdfs)
+    out = args.out if args.out is not None else Path()
     return ReadPlan(
         mode=args.mode,
-        out=args.out,
+        out=out,
         dpi=args.dpi,
         timeout=args.timeout,
         pdfs=pdfs,
@@ -418,11 +403,7 @@ def _validate_pdfs(
 
 
 def _refuse_shared_names(parser: argparse.ArgumentParser, pdfs: Sequence[Path]) -> None:
-    """Refuse two PDFs whose text and renders would take the same names under --out.
-
-    Both are named from the PDF's stem, compared regardless of case: on a filesystem that
-    ignores case, `a.pdf` and `A.PDF` write one file.
-    """
+    """Refuse two PDFs whose text and renders would take the same names under --out."""
     seen: dict[str, Path] = {}
     for pdf in pdfs:
         key = pdf.stem.casefold()
@@ -434,11 +415,17 @@ def _refuse_shared_names(parser: argparse.ArgumentParser, pdfs: Sequence[Path]) 
         seen[key] = pdf
 
 
-def _run(plan: MakePlan | ReadPlan) -> int:
+def _with_out(plan: MakePlan | ReadPlan, out: Path) -> MakePlan | ReadPlan:
+    """Re-point `plan` at `out` (and `pdf_dir` for make runs)."""
+    if isinstance(plan, MakePlan):
+        return replace(
+            plan, out=out, settings=replace(plan.settings, pdf_dir=out / PDF_DIR)
+        )
+    return replace(plan, out=out)
+
+
+def _run(plan: MakePlan | ReadPlan, runs: Runs) -> int:
     """Run the mode `plan` is for; its exit code."""
-    runs = _load_runs()
-    if runs is None:
-        return EXIT_CANNOT_MEASURE
     if isinstance(plan, MakePlan):
         return runs.run_make(plan)
     if plan.mode == READ:
@@ -447,10 +434,7 @@ def _run(plan: MakePlan | ReadPlan) -> int:
 
 
 def _load_runs() -> Runs | None:
-    """The runs, or None, having said which, when a PDF reader is not installed.
-
-    Any other module missing is raised: it is not the refusal this names.
-    """
+    """Return `print_modes`, or None after warning when a PDF reader is missing."""
     try:
         return _import_runs()
     except ModuleNotFoundError as error:
@@ -475,21 +459,34 @@ def _import_runs() -> Runs:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Validate, refuse what cannot be measured honestly, run the mode; the exit code."""
-    # First, before anything prints: output is often piped, where a locale-derived encoding
-    # is not UTF-8.
     stdio_utf8.force_utf8_streams(sys.stdout, sys.stderr)
     parser = build_parser()
-    plan = _validate_args(parser, *_parse(parser, argv))
-    refusal = print_preflight.refuse_out(plan.out) or print_preflight.missing_poppler()
+    args, given = _parse(parser, argv)
+    auto_out = args.out is None
+    plan = _validate_args(parser, args, given)
+    refusal = (
+        print_preflight.missing_poppler()
+        if auto_out
+        else (print_preflight.refuse_out(plan.out) or print_preflight.missing_poppler())
+    )
     if refusal is not None:
         print_plan.warn(refusal)
         return EXIT_CANNOT_MEASURE
     try:
-        return _run(plan)
+        # Loaded inside the guard: a module missing that is no PDF reader is a run that
+        # could not finish, never a bare traceback and exit 1.
+        runs = _load_runs()
+        if runs is None:
+            return EXIT_CANNOT_MEASURE
+        if auto_out:
+            out, refusal = print_preflight.make_verified_auto_out()
+            if refusal is not None or out is None:
+                print_plan.warn(refusal or "cannot create temp output directory")
+                return EXIT_CANNOT_MEASURE
+            plan = _with_out(plan, out)
+            print(f"print_pass: output: {plan.out}", flush=True)
+        return _run(plan, runs)
     except Exception:
-        # Nothing is silenced: the traceback is printed whole. What this catch is for is
-        # the exit code: an escaping exception leaves the interpreter with 1, which here
-        # means a finding, and a run that died found nothing.
         print_plan.warn(f"the run could not finish:\n{traceback.format_exc()}")
         return EXIT_CANNOT_MEASURE
 

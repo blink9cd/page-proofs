@@ -197,7 +197,9 @@ def write_gallery(run_dir: Path, document: Mapping[str, object]) -> Path:
     )
     try:
         try:
-            stream = os.fdopen(handle, "w", encoding="utf-8", newline="\n")
+            stream = os.fdopen(
+                handle, "w", encoding="utf-8", errors="backslashreplace", newline="\n"
+            )
         except BaseException:
             os.close(handle)
             raise

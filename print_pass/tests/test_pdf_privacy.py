@@ -332,24 +332,40 @@ class HostIdentityTests(unittest.TestCase):
             return types.SimpleNamespace(pw_gecos=gecos)
 
         # The passwd module is patched where it lives: only the POSIX arm imports it.
-        with (
-            mock.patch.object(pdf_privacy.getpass, "getuser", return_value=LOGIN),
-            mock.patch("pwd.getpwuid", side_effect=getpwuid),
-            mock.patch.object(pdf_privacy.socket, "gethostname", return_value=hostname),
-            mock.patch.object(pdf_privacy.Path, "home", return_value=Path(HOME)),
-        ):
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(
+                mock.patch.object(pdf_privacy.getpass, "getuser", return_value=LOGIN)
+            )
+            if sys.platform != "win32":  # pragma: only-on posix
+                stack.enter_context(mock.patch("pwd.getpwuid", side_effect=getpwuid))
+            stack.enter_context(
+                mock.patch.object(
+                    pdf_privacy.socket, "gethostname", return_value=hostname
+                )
+            )
+            stack.enter_context(
+                mock.patch.object(pdf_privacy.Path, "home", return_value=Path(HOME))
+            )
             yield
 
     def test_every_identifier_is_read_and_normalized(self) -> None:
         with self._host():
             identity = pdf_privacy.host_identity()
-        self.assertEqual(identity, IDENTITY)
+        if sys.platform == "win32":  # pragma: only-on win32
+            expected = pdf_privacy.Identity(
+                IDENTITY.login, None, IDENTITY.hostnames, str(Path(HOME))
+            )
+            self.assertEqual(identity, expected)
+        else:  # pragma: only-on posix
+            self.assertEqual(identity, IDENTITY)
 
+    @unittest.skipIf(sys.platform == "win32", "Windows has no passwd GECOS field")
     def test_an_empty_full_name_is_none(self) -> None:
         for gecos in ("", ",,,", "  ,Room 1"):
             with self.subTest(gecos=gecos), self._host(gecos=gecos):
                 self.assertIsNone(pdf_privacy.host_identity().full_name)
 
+    @unittest.skipIf(sys.platform == "win32", "Windows has no passwd database")
     def test_an_account_with_no_passwd_entry_has_no_full_name(self) -> None:
         with self._host(gecos=None):
             self.assertIsNone(pdf_privacy.host_identity().full_name)

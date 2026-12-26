@@ -184,17 +184,16 @@ def group_alive(pgid: int) -> bool:
     every member left is a zombie. A zombie runs nothing and writes nothing, so it counts as
     gone, as it does for `terminate_group`.
     """
-    if sys.platform == "win32":
+    if sys.platform == "win32":  # pragma: only-on win32
         # Windows has no process group to ask, and the engine refuses it before this could
         # run; the narrowing is what lets the POSIX-only `os.killpg` below type-check.
-        raise NotImplementedError(
-            "process groups are POSIX only"
-        )  # pragma: only-on win32
-    try:
-        os.killpg(pgid, 0)
-    except (ProcessLookupError, PermissionError):
-        return False
-    return True
+        raise NotImplementedError("process groups are POSIX only")
+    else:  # pragma: only-on posix
+        try:
+            os.killpg(pgid, 0)
+        except (ProcessLookupError, PermissionError):
+            return False
+        return True
 
 
 # fuzz-target

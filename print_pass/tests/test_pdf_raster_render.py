@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import json
 import os
-import stat
 import sys
 import tempfile
 import unittest
@@ -19,9 +18,10 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 import pdf_raster  # noqa: E402 - position only; keep below the bootstrap above
+from _pdf_raster_fixtures import DPI, gray, ink  # noqa: E402 - beside this module, via the loader's top_level_dir
+from _print_fixtures import write_script  # noqa: E402 - beside this module, via the loader's top_level_dir
 from hypothesis import HealthCheck, settings  # noqa: E402 - position only; keep below the bootstrap above
 from pdf_raster import Raster, RasterError, compare_rasters, render_png, render_rasters  # noqa: E402 - position only; keep below the bootstrap above
-from _pdf_raster_fixtures import DPI, gray, ink  # noqa: E402 - beside this module, via the loader's top_level_dir
 
 # The determinism convention: a profile registered at import, never an `@settings`
 # decorator, which a fuzzing campaign could not override. deadline=None: a per-example
@@ -91,14 +91,6 @@ for page in ([single] if single <= pages else []) if single else range(pages, 0,
 """
 
 
-def _write_script(path: Path, body: str) -> Path:
-    """Write `body` as an executable Python script run by this suite's own interpreter."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"#!{sys.executable}\n{body}", encoding="utf-8", newline="\n")
-    path.chmod(path.stat().st_mode | stat.S_IXUSR)
-    return path
-
-
 class RenderTests(unittest.TestCase):
     """`pdftoppm` run for real (a fake one), and its files read back in page order."""
 
@@ -107,7 +99,7 @@ class RenderTests(unittest.TestCase):
         self.addCleanup(scratch.cleanup)
         self.root = Path(scratch.name)
         self.bin = self.root / "bin"
-        _write_script(self.bin / "pdftoppm", _FAKE_PDFTOPPM)
+        self.pdftoppm = write_script(self.bin / "pdftoppm", _FAKE_PDFTOPPM)
         self.log = self.root / "pdftoppm.log"
         self.pdf = self.root / "in.pdf"
         self.out = self.root / "renders"
@@ -292,9 +284,8 @@ class RenderTests(unittest.TestCase):
         limits = {call.kwargs["memory_limit"] for call in spy.call_args_list}
         self.assertEqual(limits, {pdf_raster.RENDER_MEMORY_LIMIT})
 
-    def test_windows_renders_with_no_memory_bound(self) -> None:
-        # As the readers: bounded_run refuses memory_limit= on win32, with no memory cap yet.
-        # The runner is a stub, as there: a real spawn would take Windows' path.
+    def test_windows_renders_under_the_memory_bound(self) -> None:
+        # bounded_run enforces memory_limit= on Windows through a job object.
         stub = mock.Mock(side_effect=OSError("stubbed"))
         with (
             mock.patch.object(sys, "platform", "win32"),
@@ -302,7 +293,9 @@ class RenderTests(unittest.TestCase):
             self.assertRaisesRegex(RasterError, "stubbed"),
         ):
             render_png(self.pdf, self.out, "home", dpi=DPI, timeout=_TIMEOUT)
-        self.assertIsNone(stub.call_args.kwargs["memory_limit"])
+        self.assertEqual(
+            stub.call_args.kwargs["memory_limit"], pdf_raster.RENDER_MEMORY_LIMIT
+        )
 
     def test_the_page_argv_is_the_one_each_raster_run_passes(self) -> None:
         # The stress suite builds its argv from page_arguments, so it is the render's own.
@@ -347,6 +340,6 @@ class RenderTests(unittest.TestCase):
         self.assertFalse(self.log.exists())
 
     def test_a_missing_pdftoppm_is_refused(self) -> None:
-        (self.bin / "pdftoppm").unlink()
+        self.pdftoppm.unlink()
         with self.assertRaisesRegex(RasterError, "could not be started"):
             self.gray_rasters()

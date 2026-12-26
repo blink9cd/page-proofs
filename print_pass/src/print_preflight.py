@@ -22,8 +22,10 @@ when `load_playwright` is called.
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager
 from pathlib import Path
@@ -38,6 +40,27 @@ sys.path.insert(1, str(Path(__file__).resolve().parents[2] / "bounded_run"))
 import bounded_run
 import pdf_tools
 from print_playwright import PlaywrightLike
+
+
+def default_out_dir() -> Path:
+    """Create a private temp directory outside the repository and return `<tmp>/print`."""
+    return Path(tempfile.mkdtemp(prefix="print_pass-")) / "print"
+
+
+def remove_auto_out(out: Path) -> None:
+    """Remove an auto-created temp parent directory when preflight refuses it."""
+    shutil.rmtree(out.parent, ignore_errors=True)
+
+
+def make_verified_auto_out() -> tuple[Path | None, str | None]:
+    """Create and verify an auto temp `--out`; cleans up and returns refusal on failure."""
+    out = default_out_dir()
+    refusal = refuse_out(out)
+    if refusal is not None:
+        remove_auto_out(out)
+        return None, refusal
+    return out, None
+
 
 #: Playwright's own variable naming where its engine builds are.
 BROWSERS_ENV: Final = "PLAYWRIGHT_BROWSERS_PATH"

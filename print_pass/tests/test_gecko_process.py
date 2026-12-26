@@ -157,6 +157,7 @@ class TerminateGroupTests(unittest.TestCase):
         gecko_process.terminate_group(leader.pid)
 
 
+@unittest.skipIf(sys.platform == "win32", "process groups are POSIX only")
 class GroupAliveTests(unittest.TestCase):
     """A group is alive while a member runs, its leader reaped or not; zombies run nothing."""
 
@@ -186,6 +187,15 @@ class GroupAliveTests(unittest.TestCase):
         leader = _start_leader("pass")
         leader.wait(timeout=_TIMEOUT_S)
         self.assertFalse(gecko_process.group_alive(leader.pid))
+
+
+@unittest.skipUnless(sys.platform == "win32", "Windows-only refusal")
+class WindowsGroupAliveTests(unittest.TestCase):
+    """On Windows, `group_alive` refuses immediately because process groups are POSIX only."""
+
+    def test_group_alive_refuses_on_windows(self) -> None:
+        with self.assertRaisesRegex(NotImplementedError, "POSIX only"):
+            gecko_process.group_alive(1)
 
 
 if __name__ == "__main__":

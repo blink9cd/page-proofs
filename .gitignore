@@ -13,10 +13,11 @@ htmlcov/
 node_modules
 # Where a run writes its reports and summary when --out is not given.
 lighthouse_runs/
-# Where a browser_pass run writes its reports when --out is not given: beside its targets file.
+# browser_pass's older default folder, beside the targets file. Without --out a run now writes to
+# a temp directory outside the repository.
 browser_pass_runs/
-# print_pass has no default folder to ignore: its --out is required, and refused inside any git
-# work tree, this one included.
+# print_pass has no default folder to ignore here: without --out it writes to a temp directory,
+# and an --out inside any git work tree, this one included, is refused.
 # `pip install ".[test]"` builds in place, leaving these beside the sources.
 build/
 *.egg-info/

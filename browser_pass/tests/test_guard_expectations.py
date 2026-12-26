@@ -26,6 +26,11 @@ _MAC_FAILURE = (
     "failed http://192.0.2.1/off-loopback.png (Could not connect to the server.)"
 )
 
+#: A refusal as Windows WebKit (curl) words it, measured locally.
+_WINDOWS_FAILURE = (
+    "failed http://192.0.2.1/off-loopback.png (Could not connect to server)"
+)
+
 #: What the probe logs before any gathering line.
 _PRESENT = ("webrtc: present",)
 
@@ -43,11 +48,17 @@ class WebkitRefusalTest(unittest.TestCase):
         self.assertIn(refusal, _LINUX_FAILURE)
         self.assertNotIn(refusal, _MAC_FAILURE)
 
+    def test_windows_wording_matches_windows_failure_only(self) -> None:
+        refusal = webkit_refusal("win32")
+        self.assertIn(refusal, _WINDOWS_FAILURE)
+        self.assertNotIn(refusal, _MAC_FAILURE)
+        self.assertNotIn(refusal, _LINUX_FAILURE)
+
     def test_unmeasured_platform_fails_loudly(self) -> None:
         with self.assertRaisesRegex(
-            AssertionError, "no measured WebKit refusal for 'win32'"
+            AssertionError, "no measured WebKit refusal for 'freebsd'"
         ):
-            webkit_refusal("win32")
+            webkit_refusal("freebsd")
 
 
 class CheckWebkitUdpTest(unittest.TestCase):
@@ -85,9 +96,9 @@ class CheckWebkitUdpTest(unittest.TestCase):
 
     def test_unmeasured_platform_fails_loudly(self) -> None:
         with self.assertRaisesRegex(
-            AssertionError, "no measured WebRTC claim for 'win32'"
+            AssertionError, "no measured WebRTC claim for 'freebsd'"
         ):
-            check_webkit_udp("win32", (*_PRESENT, GATHERED), 1)
+            check_webkit_udp("freebsd", (*_PRESENT, GATHERED), 1)
 
 
 if __name__ == "__main__":

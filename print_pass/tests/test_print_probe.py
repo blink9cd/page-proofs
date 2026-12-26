@@ -171,7 +171,7 @@ class ParseTests(unittest.TestCase):
         self.assertFalse(image.has_src)
 
     def test_empty_lists_parse_to_empty_tuples(self) -> None:
-        raw = _valid_raw() | {
+        raw: dict[str, object] = _valid_raw() | {
             "images": [],
             "animations": [],
             "reads": [],

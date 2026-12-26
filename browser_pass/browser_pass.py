@@ -51,7 +51,7 @@ import sys
 import tempfile
 import traceback
 from collections.abc import Callable, Sequence, Set
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol
@@ -72,6 +72,7 @@ import commit_facts
 import help_formatter
 import loopback_site
 import pass_args
+import pass_bounds
 import pass_extension
 import pass_facts
 import pass_forced_colors
@@ -88,9 +89,6 @@ import pass_zoom
 import stdio_utf8
 
 _TOOL = Path(__file__).stem
-
-#: Where a run's folder goes when `--out` is not given: beside the targets file it measured.
-RESULTS_DIR_NAME = "browser_pass_runs"
 
 #: Default bound, in seconds, on each page load and on waiting for a page to settle.
 DEFAULT_TIMEOUT_SECONDS = 30.0
@@ -141,7 +139,7 @@ class Plan:
     renderings: tuple[pass_targets.Rendering, ...]
     reference: str
     browsers: Path
-    out_dir: Path
+    out_dir: Path | None
     facts_tree: Path
     timeout: float
     prove: bool
@@ -155,6 +153,7 @@ class Plan:
     @property
     def run_dir(self) -> Path:
         """The folder this run writes into: one of its own, named for when it started."""
+        assert self.out_dir is not None
         return self.out_dir / self.started
 
 
@@ -199,8 +198,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--out",
         type=Path,
         default=None,
-        help=f"Folder receiving one timestamped run folder; without it, {RESULTS_DIR_NAME}/ "
-        "beside the targets file.",
+        help="Folder receiving one timestamped run folder; without it, a new private temp "
+        "directory outside the repository is created and printed.",
     )
     parser.add_argument(
         "--timeout",
@@ -313,6 +312,14 @@ def plan_run(args: argparse.Namespace) -> Plan | str:
         zoom=args.zoom,
         forced_colors=args.forced_colors,
     )
+    if bound_err := pass_bounds.bound_problem(
+        args.timeout,
+        renderings,
+        targets.states,
+        isolation,
+        screenshots=bool(args.screenshots),
+    ):
+        return bound_err
     return Plan(
         targets=targets,
         serve=args.serve,
@@ -320,7 +327,7 @@ def plan_run(args: argparse.Namespace) -> Plan | str:
         renderings=tuple(renderings),
         reference=args.engines[0],
         browsers=browsers,
-        out_dir=args.out or args.targets.parent / RESULTS_DIR_NAME,
+        out_dir=args.out,
         facts_tree=args.serve or args.targets.parent,
         timeout=args.timeout,
         prove=bool(args.prove),
@@ -345,6 +352,7 @@ def measure(plan: Plan, engine: _Engine) -> _Measured:
         ) as (base_url, redirects),
     ):
         renderings = pass_redirects.retarget(plan.renderings, redirects)
+        _say(f"output: {plan.out_dir}")
         _say(f"{len(renderings)} renderings; engine builds in {plan.browsers}")
         left_out = pass_progress.states_left_out(plan.targets, plan.renderings)
         if left_out is not None:
@@ -452,12 +460,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             "(browser_pass.md, 'Installing the engines')"
         )
         return _EXIT_CANNOT_MEASURE
+    if plan.out_dir is None:
+        plan = replace(plan, out_dir=Path(tempfile.mkdtemp(prefix=f"{_TOOL}-")))
     try:
         return _measure_and_record(plan, engine)
     except Exception:
-        # Nothing is silenced: the traceback is printed in full. What this
-        # catch is for is the exit code: an escaping exception leaves the interpreter with 1,
-        # which here means a detector found something, and a run that died found nothing.
+        # Print the full traceback, then exit 2: exit 1 means a detector
+        # finding, whereas an unhandled crash measured nothing.
         _warn(f"the run could not finish:\n{traceback.format_exc()}")
         return _EXIT_CANNOT_MEASURE
 

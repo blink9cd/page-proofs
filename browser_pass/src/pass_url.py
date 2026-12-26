@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import unicodedata
 from typing import Final
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 #: Schemes a targets file's ``base_url`` may use.
 URL_SCHEMES: Final = ("http", "https")
@@ -60,8 +60,10 @@ def base_url_problem(text: str) -> str | None:
     if host_problem is not None:
         return host_problem
     try:
-        _ = parts.port
+        port = parts.port
     except ValueError:
+        return "base_url's port is not a number in range"
+    if port == 0:
         return "base_url's port is not a number in range"
     if "?" in text:
         return "base_url takes no query"
@@ -70,3 +72,10 @@ def base_url_problem(text: str) -> str | None:
     if not parts.path.isascii():
         return "base_url's path holds a non-ASCII character: percent-encode it"
     return None
+
+
+def normalize_base_url(text: str) -> str:
+    """Lowercase the scheme and netloc of a validated ``base_url`` and drop trailing slashes."""
+    parts = urlsplit(text)
+    normalized = urlunsplit((parts.scheme, parts.netloc.lower(), parts.path, "", ""))
+    return normalized.rstrip("/")

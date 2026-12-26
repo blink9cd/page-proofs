@@ -11,8 +11,8 @@ python browser_pass/browser_pass.py --targets browser_pass/samples/targets.toml 
 That is 5 pages x 2 orientations of one phone (390x844 and 844x390) x 2 modes x 2 scripting settings
 x 3 engines, 120 renderings, and the one state in the targets file x 2 orientations x 2 modes x 3
 engines with scripts on only, 12 more: 132 renderings. The run exits `1`, because the faulty page is
-faulty, and writes its report into a gitignored `browser_pass_runs` folder beside the sample's
-targets file.
+faulty, and writes its report into a newly created private temporary folder outside the repository
+(printed on stdout).
 
 ## What each page should report
 

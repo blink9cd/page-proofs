@@ -97,8 +97,11 @@ class Isolation:
     #: The port the pages are served on, the one loopback port the guard admits; None until
     #: they are served (`serving`).
     served_port: int | None = None
+    #: The loopback port nothing listens on, where the guard sends every other request;
+    #: chosen per run in `serving` so a host with a service on port 9 never hangs the guard.
+    refusing_port: int | None = None
 
-    def serving(self, base_url: str) -> Isolation:
+    def serving(self, base_url: str, *, refusing_port: int | None = None) -> Isolation:
         """This isolation for the origin `base_url` is on, which its guard admits alone.
 
         Unguarded, it is returned as it is: nothing is admitted or refused by port, and a
@@ -106,7 +109,16 @@ class Isolation:
         """
         if not self.loopback_only:
             return self
-        return replace(self, served_port=pass_guard.served_port(base_url))
+        refusing = (
+            refusing_port
+            if refusing_port is not None
+            else self.refusing_port or pass_guard.unused_loopback_port()
+        )
+        return replace(
+            self,
+            served_port=pass_guard.served_port(base_url),
+            refusing_port=refusing,
+        )
 
     def extension(self, engine: str) -> Extension | None:
         """`engine`'s extension, or None when it runs without one."""

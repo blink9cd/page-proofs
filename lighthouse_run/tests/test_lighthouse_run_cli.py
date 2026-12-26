@@ -246,16 +246,31 @@ class RunTests(ProjectCase):
         bin_dir = str((self.root / "node_modules" / ".bin").absolute())
         write_script(Path(bin_dir) / "lighthouse", "import sys\nsys.exit(9)\n")
         answered = write_script(self.root / "found" / "lighthouse", FAKE_LIGHTHOUSE)
-        real_which = shutil.which
+        real_resolve = lighthouse_run.run_launcher.resolve_command
 
-        def which(
-            cmd: str, mode: int = os.F_OK | os.X_OK, path: str | None = None
+        def resolve_cmd(
+            cmd: str,
+            env: object = None,
+            *,
+            platform: str | None = None,
+            is_file: object = None,
         ) -> str | None:
-            if (cmd, path) == ("lighthouse", bin_dir):
+            if (
+                cmd == "lighthouse"
+                and isinstance(env, dict)
+                and env.get("PATH") == bin_dir
+            ):
                 return str(answered)
-            return real_which(cmd, mode, path)
+            return real_resolve(
+                cmd,
+                env if isinstance(env, dict) else None,
+                platform=platform,
+                is_file=is_file if callable(is_file) else None,
+            )
 
-        with mock.patch.object(shutil, "which", which):
+        with mock.patch.object(
+            lighthouse_run.run_launcher, "resolve_command", resolve_cmd
+        ):
             code, _, err = self.run_main("--pages", "/", "--presets", "mobile")
         self.assertEqual(code, 0, err)
         self.assertEqual(

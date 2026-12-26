@@ -68,13 +68,7 @@ _MIB: Final = 1024**2
 
 
 def supported_memory_limit(limit: int) -> int | None:
-    """`limit`, or None on Windows, where `bounded_run` cannot bound memory yet.
-
-    `bounded_run` refuses `memory_limit=` on win32, which has no job-object memory cap yet,
-    so there `--timeout` alone bounds poppler, as it does the pypdf reads.
-    """
-    if sys.platform == "win32":  # pragma: only-on win32 - no memory cap there yet
-        return None  # pragma: only-on win32 - as above
+    """`limit`: `bounded_run` enforces `memory_limit=` on macOS, Linux, and Windows."""
     return limit
 
 

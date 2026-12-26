@@ -54,7 +54,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shutil
 import subprocess
 import sys
 from collections.abc import Mapping, Sequence
@@ -81,6 +80,7 @@ import lighthouse_audits
 import lighthouse_report
 import loopback_site
 import run_facts
+import run_launcher
 import run_options
 import run_pages
 import run_summary
@@ -227,7 +227,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--timeout",
-        type=float,
+        type=run_options.timeout_seconds,
         default=DEFAULT_RUN_TIMEOUT_SECONDS,
         help="Seconds allowed for one Lighthouse run.",
     )
@@ -258,25 +258,18 @@ def preset_flags(presets: Sequence[str]) -> dict[str, list[str]]:
 
 
 def lighthouse_argv(
-    binary: Path, url: str, preset: str, report_path: Path
+    binary: Path | Sequence[str], url: str, preset: str, report_path: Path
 ) -> list[str]:
     """The exact command for one run."""
-    return [
-        str(binary),
-        url,
-        f"--output-path={report_path}",
-        *preset_flags([preset])[preset],
-    ]
+    flags = preset_flags([preset])[preset]
+    return run_launcher.build_argv(binary, url, report_path, flags)
 
 
 def lighthouse_binary(root: Path) -> Path | None:
-    """The absolute path launching the pinned Lighthouse under `root`, or None without one.
-
-    Looked up, not named: on Windows npm writes a `lighthouse.cmd` beside the `lighthouse`
-    shell script, and only the `.cmd`, which a PATHEXT lookup answers, can be launched.
-    """
+    """The absolute path launching the pinned Lighthouse under `root`, or None without one."""
     folder = (root / LIGHTHOUSE_BIN.parent).absolute()
-    found = shutil.which(LIGHTHOUSE_BIN.name, path=str(folder))
+    env = run_launcher.single_dir_env(folder)
+    found = run_launcher.resolve_command(LIGHTHOUSE_BIN.name, env=env)
     return None if found is None else Path(found)
 
 
@@ -291,7 +284,7 @@ def preflight_problem(root: Path, target: run_target.Target) -> str | None:
 def run_job(
     job: run_summary.Job,
     *,
-    binary: Path,
+    binary: Path | Sequence[str],
     base_url: str,
     reports: Path,
     env: Mapping[str, str],
@@ -299,7 +292,11 @@ def run_job(
 ) -> run_summary.Outcome:
     """Run Lighthouse once for `job` and read its report; any failure becomes the error."""
     report_path = reports / f"{page_slug(job.page)}-{job.preset}-run{job.round}.json"
-    argv = lighthouse_argv(binary, base_url + job.page, job.preset, report_path)
+    argv = run_launcher.resolve_argv(
+        lighthouse_argv(binary, base_url + job.page, job.preset, report_path), env
+    )
+    if unsafe := run_launcher.check_argv_safe(argv):
+        return run_summary.Outcome(job, error=unsafe)
     try:
         completed = bounded_run.run_bounded(argv, timeout=timeout, env=env)
     except subprocess.TimeoutExpired:
@@ -347,6 +344,8 @@ def confirm_and_measure(
     """
     # The preflight found it; one gone since then fails to launch, an OSError, as named.
     binary = lighthouse_binary(root) or (root / LIGHTHOUSE_BIN).absolute()
+    node = run_launcher.resolve_command("node")
+    launcher = run_launcher.launch_prefix(binary, node=node)
     env = {**os.environ, _CHROME_PATH_ENV: chrome.path}
     outcomes: list[run_summary.Outcome] = []
     confirmed = run_target.confirmed_base(
@@ -359,7 +358,7 @@ def confirm_and_measure(
         for job in build_schedule(plan.pages, plan.presets, plan.runs):
             outcome = run_job(
                 job,
-                binary=binary,
+                binary=launcher,
                 base_url=base_url,
                 reports=reports,
                 env=env,
@@ -379,7 +378,7 @@ def read_commit(served: Path) -> commit_facts.CommitFacts:
     A tree outside any repository is unknown as well, and says nothing: nothing went wrong.
     """
     commit = commit_facts.read(
-        served, git=shutil.which("git"), timeout=_GIT_TIMEOUT_SECONDS
+        served, git=run_launcher.resolve_command("git"), timeout=_GIT_TIMEOUT_SECONDS
     )
     if commit.problem is not None:
         _warn(f"which commit {served} is at is unknown: {commit.problem}")
@@ -457,7 +456,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     try:
         chrome = run_facts.chrome_facts(
-            root, node=shutil.which("node"), timeout=_FACT_TIMEOUT_SECONDS
+            root,
+            node=run_launcher.resolve_command("node"),
+            timeout=_FACT_TIMEOUT_SECONDS,
         )
     except (run_facts.FactError, OSError, subprocess.TimeoutExpired) as error:
         _warn(f"cannot locate the Chrome Lighthouse would launch: {error}")

@@ -2,6 +2,17 @@
 
 Notable changes to this project, newest first.
 
+## 0.7.0 - 2026-12-26
+
+### Added
+
+- `proofs_setup`: `init` and `doctor` modes, plus optional auto-temp `--out` default.
+
+### Changed
+
+- Hardened temporary-directory permissions (`0700`), symlink checks, and standalone export
+  anchors for `browser_pass` and `print_pass`.
+
 ## 0.6.0 - 2026-12-17
 
 ### Added

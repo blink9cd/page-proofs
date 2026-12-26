@@ -81,12 +81,17 @@ class LoopbackOnlyBaselineLiveTests(unittest.TestCase):
             measured.connections, 0, "WebKit's guard is documented open to other ports"
         )
         # And WebRTC's UDP. Held here where it is measurable, likewise.
+        # Playwright's Windows WebKit build ships without WebRTC (`RTCPeerConnection` absent).
         console = webkit.findings["console_error"]
-        self.assertIn("webrtc: present", console)
-        note = check_webkit_udp(sys.platform, console, measured.datagrams)
-        if note is not None:
-            # Visible in the run's output: the claim went unmeasured here, it did not pass.
-            print(f"\nNOTE: {note}", file=sys.stderr)
+        if sys.platform == "win32":  # pragma: only-on win32
+            self.assertIn("webrtc: absent", console)
+            self.assertEqual(measured.datagrams, 0)
+        else:  # pragma: only-on posix
+            self.assertIn("webrtc: present", console)
+            note = check_webkit_udp(sys.platform, console, measured.datagrams)
+            if note is not None:
+                # Visible in the run's output: the claim went unmeasured here, it did not pass.
+                print(f"\nNOTE: {note}", file=sys.stderr)
 
     def measure_alone(self, engine: str) -> Measured:
         """The guarded page under `--loopback-only` in `engine` alone, so what reached the

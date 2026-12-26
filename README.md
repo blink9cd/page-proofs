@@ -32,6 +32,16 @@ repository, as below. Worked offline samples ship in `browser_pass/samples/` and
 
 ## The tools
 
+**proofs_setup** checks every prerequisite (`--mode doctor`: Python extras, Playwright browser
+binaries, `node`/`npm` + `node_modules`, poppler, and Firefox/`geckodriver`) and prints exact
+install commands for any missing item, and scaffolds starter `<project>_targets.toml` files
+(`--mode init`). See [proofs_setup/proofs_setup.md](proofs_setup/proofs_setup.md).
+
+```bash
+python proofs_setup/proofs_setup.py --mode doctor
+python proofs_setup/proofs_setup.py --mode init --kind browser --project mysite --apply
+```
+
 **lighthouse_run** measures the pages with a pinned Lighthouse, as interleaved runs reduced to
 per-metric medians, and records exactly what it measured and with what. See
 [lighthouse_run/lighthouse_run.md](lighthouse_run/lighthouse_run.md).
@@ -64,8 +74,11 @@ See [print_pass/print_pass.md](print_pass/print_pass.md).
 ```bash
 python -m playwright install --only-shell chromium
 python print_pass/print_pass.py --mode make --serve "<built site>" \
-  --targets "<targets file>" --out "$(mktemp -d "${TMPDIR:-/tmp}/page_proofs.XXXXXX")/print"
+  --targets "<targets file>"
 ```
+
+When `--out` is omitted, both `browser_pass` and `print_pass` automatically create and print
+a private temporary directory outside the repository.
 
 ## Requirements
 
@@ -93,6 +106,7 @@ pip install '.[test]'
 python lighthouse_run/test_lighthouse_run.py
 python browser_pass/test_browser_pass.py
 python print_pass/test_print_pass.py
+python proofs_setup/test_proofs_setup.py
 python csp_watch/test_csp_watch.py
 python suite_select/test_suite_select.py
 python bounded_run/test_bounded_run.py

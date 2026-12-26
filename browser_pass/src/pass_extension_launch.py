@@ -58,6 +58,16 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from pass_bounds import (
+    CONTEXTS_PER_RENDERING as CONTEXTS_PER_RENDERING,
+)
+from pass_bounds import (
+    EXTENSION_LAUNCHES as _LAUNCHES,
+)
+from pass_bounds import (
+    PERSISTENT_CLOSE_SECONDS as PERSISTENT_CLOSE_SECONDS,
+)
+from pass_bounds import extension_bound
 from pass_checks import poll_until
 from pass_extension import Extension
 from pass_probe import MS_PER_SECOND, POLL_INTERVAL_SECONDS, pause
@@ -78,15 +88,6 @@ FIREFOX_SIDELOAD_PREFS: Mapping[str, int] = {
 #: Where Firefox records a sideloaded add-on, and the location it records it in.
 _FIREFOX_REGISTRY = "extensions.json"
 _PROFILE_LOCATION = "app-profile"
-
-#: How many launches each engine is given to load its extension: Firefox one relaunch more.
-_LAUNCHES = {"chromium": 1, "firefox": 2}
-
-#: Contexts a rendering opens: its own, and its late-script load's.
-CONTEXTS_PER_RENDERING = 2
-
-#: A persistent context that has not closed (and its browser with it) in this long has wedged.
-PERSISTENT_CLOSE_SECONDS = 60.0
 
 #: Where a page the pass opens arrives, before it navigates.
 _BLANK = "about:blank"
@@ -150,8 +151,7 @@ class PersistentBrowser:
 
         Each context may take a launch, a confirmation and a close, twice over for Firefox.
         """
-        per_launch = 2 * timeout + PERSISTENT_CLOSE_SECONDS
-        return CONTEXTS_PER_RENDERING * self._launches * per_launch
+        return extension_bound(self._engine, timeout)
 
     def new_context(
         self, *, storage_state: StorageState | None = None, **options: Any

@@ -152,6 +152,22 @@ class UrlHostTests(unittest.TestCase):
             with self.subTest(base=base):
                 self.assertEqual(self.parsed_base(base), kept)
 
+    def test_a_backslash_in_the_url_is_refused_unechoed(self) -> None:
+        for base in (
+            "https://evil.example\\@127.0.0.1:8080",
+            "https://user:placeholder-secret@evil.example\\/",
+            "https://site.example.invalid/a\\b",
+        ):
+            with self.subTest(base=base):
+                self.assert_refused_unechoed(
+                    base, "placeholder-secret", expected="backslash"
+                )
+
+    def test_port_zero_is_refused_unechoed(self) -> None:
+        for base in ("http://127.0.0.1:0", "https://site.example.invalid:0"):
+            with self.subTest(base=base):
+                self.assert_refused_unechoed(base, expected="port")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -14,6 +14,7 @@ from __future__ import annotations
 import contextlib
 import io
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -188,15 +189,25 @@ class CliCase(unittest.TestCase):
         loader = mock.patch.object(browser_pass, "_load_engine", lambda: self.engine)
         loader.start()
         self.addCleanup(loader.stop)
+        self._last_out_dir: Path | None = None
 
     def run_cli(self, *args: str) -> tuple[int, str, str]:
         """Run `main` with `args`, capturing both streams."""
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = browser_pass.main(["--targets", str(self.targets), *args])
-        return code, out.getvalue(), err.getvalue()
+        stdout = out.getvalue()
+        for line in stdout.splitlines():
+            prefix = f"{browser_pass._TOOL}: output: "
+            if line.startswith(prefix):
+                out_dir = Path(line.removeprefix(prefix).strip())
+                self._last_out_dir = out_dir
+                if not out_dir.is_relative_to(self.root):
+                    self.addCleanup(shutil.rmtree, out_dir, ignore_errors=True)
+        return code, stdout, err.getvalue()
 
     def only_run_dir(self) -> Path:
-        """The single timestamped folder a run wrote under the default results folder."""
-        (run_dir,) = (self.root / browser_pass.RESULTS_DIR_NAME).iterdir()
+        """The single timestamped folder a run wrote under its output folder."""
+        assert self._last_out_dir is not None
+        (run_dir,) = self._last_out_dir.iterdir()
         return run_dir

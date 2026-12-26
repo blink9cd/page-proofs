@@ -16,59 +16,104 @@ import os
 import urllib.error
 import urllib.request
 from http import HTTPStatus
-from http.client import HTTPMessage
+from http.client import HTTPMessage, IncompleteRead
 from pathlib import Path
 from typing import IO
+from urllib.parse import urlsplit
 
 #: The file a static server answers a directory url with.
 INDEX_DOCUMENT = "index.html"
+
+#: Maximum bytes read from an HTTP response before refusing it.
+MAX_RESPONSE_BYTES = 16 * 1024 * 1024
+
+#: Chunk size for bounded HTTP response reads.
+_READ_CHUNK_BYTES = 64 * 1024
+
+#: Schemes allowed for `base_url` and followed redirects, with their default ports.
+_DEFAULT_PORTS: dict[str, int] = {"http": 80, "https": 443}
+_HTTP_SCHEMES = frozenset(_DEFAULT_PORTS)
 
 
 class SiteServeError(RuntimeError):
     """The tree cannot be served honestly: a page answered wrong, or a not-found file is absent."""
 
 
+def _has_control_char(text: str) -> bool:
+    """Whether `text` contains NUL, any C0 control, or DEL."""
+    return any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in text)
+
+
+def read_bounded(stream: IO[bytes], *, limit: int | None = None) -> bytes:
+    """Read `stream` whole, in bounded chunks.
+
+    Raises:
+        SiteServeError: the body exceeds `limit`.
+        http.client.IncompleteRead: the server hung up before the length it promised.
+    """
+    cap = MAX_RESPONSE_BYTES if limit is None else limit
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = stream.read(min(_READ_CHUNK_BYTES, cap - total + 1))
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > cap:
+            raise SiteServeError(f"response exceeded {cap} byte limit")
+        chunks.append(chunk)
+    body = b"".join(chunks)
+    # Unlike `read()`, a sized read never raises for a body cut short: it only leaves the
+    # reply's `length`, the bytes still owed, above zero. `None` is a length never declared.
+    owed = getattr(stream, "length", None)
+    if isinstance(owed, int) and owed > 0:
+        raise IncompleteRead(body, owed)
+    return body
+
+
 def page_file(directory: Path, page: str) -> Path:
     """The file under `directory` a static server answers the server path `page` with.
 
-    The containment check is lexical, as `not_found_file`'s is: a `..` climbing out of
-    `directory` names a file no request can reach, since the request handler drops every `..`
-    past the root, so it is refused before any caller checks or reads that file.
+    Checks both lexical and resolved (symlink-following) containment so neither `..` nor a
+    symlink can escape `directory`, and refuses control characters including NUL.
 
     Raises:
-        SiteServeError: `page` names a file outside `directory`.
+        SiteServeError: `page` contains control characters or names a file outside `directory`.
     """
+    if _has_control_char(page):
+        raise SiteServeError(f"the page {page!r} contains a control character")
     relative = page.lstrip("/")
     if not relative or relative.endswith("/"):
         relative += INDEX_DOCUMENT
     candidate = directory / relative
-    if not Path(os.path.abspath(candidate)).is_relative_to(os.path.abspath(directory)):
+    normalized = Path(os.path.abspath(candidate))
+    lexical_ok = normalized.is_relative_to(os.path.abspath(directory))
+    resolved_ok = Path(os.path.realpath(normalized)).is_relative_to(
+        Path(os.path.realpath(directory))
+    )
+    if not (lexical_ok and resolved_ok):
         raise SiteServeError(f"the page {page} names a file outside {directory.name}/")
     return candidate
 
 
 def _not_found_path(directory: Path, not_found: str) -> Path:
-    """The one path the server path `not_found` names under `directory`, `..` resolved lexically.
-
-    The request handler normalizes a request path the same way, without asking the disk, so
-    this is the file a request for `not_found` itself is answered with. Left to the OS, a `..`
-    after a symlinked directory would climb from the link's target instead.
-    """
+    """The one path the server path `not_found` names under `directory`, `..` resolved lexically."""
     return Path(os.path.abspath(page_file(directory, not_found)))
 
 
 def not_found_file(directory: Path, not_found: str) -> Path:
     """The file under `directory` that the server path `not_found` names.
 
-    The containment check is lexical, on the one path that is then checked, served and
-    confirmed against, so the file it names is the file served and it sits inside the tree.
-
     Raises:
         SiteServeError: it names no file, or a file outside `directory`.
     """
-    candidate = _not_found_path(directory, not_found)
-    inside = candidate.is_relative_to(os.path.abspath(directory))
-    if not (inside and candidate.is_file()):
+    try:
+        candidate = _not_found_path(directory, not_found)
+    except SiteServeError as error:
+        raise SiteServeError(
+            f"the not-found page {not_found} names no file in {directory.name}/"
+        ) from error
+    if not candidate.is_file():
         raise SiteServeError(
             f"the not-found page {not_found} names no file in {directory.name}/"
         )
@@ -111,16 +156,46 @@ def _no_proxy() -> urllib.request.ProxyHandler:
     return urllib.request.ProxyHandler({})
 
 
-#: Fetches a page without following a redirect. A page that must answer 404 does not, if it
-#: answers a 301 to a page that does: a browser would land on another address. Nor does a
-#: page confirmed with `follow_redirects` false, whatever the address it points at serves.
-#: Public within `src/`: `loopbacksite_refresh` reads pages through it too, so no redirect can
-#: lead a loopback read off loopback.
+def _origin(url: str) -> tuple[str, str, int] | None:
+    """Normalized ``(scheme, host, port)`` for an http/https *url*, or ``None``."""
+    parts = urlsplit(url)
+    scheme = parts.scheme.lower()
+    if scheme not in _DEFAULT_PORTS or not parts.hostname:
+        return None
+    port = parts.port if parts.port is not None else _DEFAULT_PORTS[scheme]
+    return scheme, parts.hostname.lower(), port
+
+
+class _ScopedRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Follow redirects only to http/https targets on the exact same origin."""
+
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: IO[bytes],
+        code: int,
+        msg: str,
+        headers: HTTPMessage,
+        newurl: str,
+    ) -> urllib.request.Request | None:
+        """Allow strict same-origin http/https redirects; refuse anything else."""
+        try:
+            orig_origin = _origin(req.full_url)
+            dest_origin = _origin(newurl)
+        except ValueError:
+            fp.close()
+            raise
+        if orig_origin is None or dest_origin is None or dest_origin != orig_origin:
+            fp.close()
+            raise SiteServeError("redirect to a disallowed address")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+#: Fetches a page without following a redirect.
 NO_REDIRECTS = urllib.request.build_opener(_no_proxy(), _KeepRedirects)
 
-#: Fetches a page following redirects, as a browser does, but never through a proxy: urllib's
-#: global `urlopen` opener would honor one.
-FOLLOWS_REDIRECTS = urllib.request.build_opener(_no_proxy())
+#: Fetches a page following strict same-origin http/https redirects, never proxied.
+FOLLOWS_REDIRECTS = urllib.request.build_opener(_no_proxy(), _ScopedRedirectHandler)
 
 #: Why a followed page is refused when a redirect points at an address urllib cannot parse.
 #: It names the page only: the parse error quotes part of the `Location` header.
@@ -128,17 +203,13 @@ _UNPARSABLE_REDIRECT = "{page}: the server answered a redirect to an unparsable 
 
 
 def _fetch_any_status(url: str, *, timeout: float) -> tuple[int, bytes]:
-    """GET `url`, following no redirect; return its status and body, an error status's included.
-
-    The opener raises an error status, a redirect included, as `HTTPError`, which still carries
-    the body.
-    """
+    """GET `url`, following no redirect; return its status and body, an error status's included."""
     try:
         with NO_REDIRECTS.open(url, timeout=timeout) as reply:
-            return reply.status, reply.read()
+            return reply.status, read_bounded(reply)
     except urllib.error.HTTPError as error:
         with error:
-            return error.code, error.read()
+            return error.code, read_bounded(error)
 
 
 def _is_redirect(status: int) -> bool:
@@ -147,16 +218,10 @@ def _is_redirect(status: int) -> bool:
 
 
 def _fetch_refusing_redirects(url: str, page: str, *, timeout: float) -> bytes:
-    """GET `url` and return its body; a redirect refuses `page` rather than being followed.
-
-    Raises:
-        SiteServeError: the server answered with a redirect. The message names the status
-            only, never the address the redirect points at.
-        OSError: any other error status, as the opener raises it.
-    """
+    """GET `url` and return its body; a redirect refuses `page` rather than being followed."""
     try:
         with NO_REDIRECTS.open(url, timeout=timeout) as reply:
-            body: bytes = reply.read()
+            return read_bounded(reply)
     except urllib.error.HTTPError as error:
         if not _is_redirect(error.code):
             raise
@@ -164,7 +229,6 @@ def _fetch_refusing_redirects(url: str, page: str, *, timeout: float) -> bytes:
             raise SiteServeError(
                 f"{page}: the server answered {error.code}, a redirect, not the page"
             ) from error
-    return body
 
 
 def _fetch_page(
@@ -181,32 +245,39 @@ def _fetch_page(
 
 
 def _fetch_following(url: str, *, timeout: float) -> bytes | None:
-    """GET `url` following redirects; `None` when a redirect's address cannot be parsed.
-
-    urllib's redirect handler parses `Location` before following it, and a malformed address
-    raises a `ValueError` quoting part of the header. It is dropped here, so the caller can
-    refuse the page without that text riding along in an exception chain. The first request's
-    own URL is assumed well formed; a malformed `base_url` is refused the same way.
-    """
+    """GET `url` following scoped redirects; `None` on unparsable or disallowed redirect."""
     try:
         reply = FOLLOWS_REDIRECTS.open(url, timeout=timeout)
     except ValueError:
         return None
+    except urllib.error.HTTPError as error:
+        if _is_redirect(error.code):
+            error.close()
+            return None
+        raise
     with reply:
-        followed: bytes = reply.read()
-    return followed
+        return read_bounded(reply)
+
+
+def _validate_request_target(base_url: str, page: str) -> str:
+    """Require an http/https `base_url` and a `/`-rooted `page`; return their joined URL."""
+    if not page.startswith("/") or _has_control_char(page):
+        raise SiteServeError(f"the page {page!r} must start with /")
+    if _has_control_char(base_url):
+        raise SiteServeError("base_url must not contain control characters")
+    parsed = urlsplit(base_url)
+    if parsed.scheme not in _HTTP_SCHEMES or not parsed.netloc:
+        raise SiteServeError(f"base_url {base_url!r} must be an http or https URL")
+    return base_url + page
 
 
 def _confirm_answers_not_found(
-    base_url: str, directory: Path, page: str, *, timeout: float, not_found: str
+    url: str, directory: Path, page: str, *, timeout: float, not_found: str
 ) -> None:
-    """Require `page`, which has no file, to answer 404 with exactly the not-found file.
-
-    Raises `OSError` when that file is missing: the path is resolved without checking it.
-    """
+    """Require `page`, which has no file, to answer 404 with exactly the not-found file."""
     not_found_path = _not_found_path(directory, not_found)
     expected = not_found_path.read_bytes()
-    status, served = _fetch_any_status(base_url + page, timeout=timeout)
+    status, served = _fetch_any_status(url, timeout=timeout)
     if (status, served) != (HTTPStatus.NOT_FOUND, expected):
         raise SiteServeError(
             f"{page}: the server did not answer 404 with {not_found_path.name} "
@@ -223,37 +294,16 @@ def confirm_serves(
     not_found: str | None = None,
     follow_redirects: bool = True,
 ) -> None:
-    """Fetch `page` and require exactly the bytes of its file under `directory`.
-
-    With `not_found`, a page that has no file must instead answer 404 with exactly the bytes of
-    the file `not_found` names, as `serve_directory` given the same path does. That answer is
-    fetched without following a redirect, so a directory named without its slash is refused as
-    the 301 it answers.
-
-    With `follow_redirects` false, a page that has its file is fetched the same way: a redirect
-    refuses it, even to an address answering the very same bytes, so the page confirmed is the
-    address named. The default follows, as a browser does.
-
-    Raises:
-        OSError: the page has no file on disk (with `not_found`: the not-found file has none),
-            the server could not be reached, or it answered a page that has its file with an
-            error status.
-        SiteServeError: the server answered with other bytes, or with another status for a
-            page that has no file, so it is serving another tree; without `follow_redirects`,
-            it answered with a redirect. Or `page` names a file outside `directory`, refused
-            before anything is read or fetched. Or, following redirects, it answered a
-            redirect to an address that cannot be parsed.
-    """
+    """Fetch `page` and require exactly the bytes of its file under `directory`."""
+    url = _validate_request_target(base_url, page)
     expected_file = page_file(directory, page)
     if not_found is not None and not expected_file.is_file():
         _confirm_answers_not_found(
-            base_url, directory, page, timeout=timeout, not_found=not_found
+            url, directory, page, timeout=timeout, not_found=not_found
         )
         return
     expected = expected_file.read_bytes()
-    served = _fetch_page(
-        base_url + page, page, timeout=timeout, follow_redirects=follow_redirects
-    )
+    served = _fetch_page(url, page, timeout=timeout, follow_redirects=follow_redirects)
     if served != expected:
         raise SiteServeError(
             f"{page}: the server did not answer with {expected_file.name} "

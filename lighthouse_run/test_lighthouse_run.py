@@ -29,11 +29,13 @@ _MIN_TESTS_BY_FILE: dict[str, int] = {
     "test_lighthouse_run_audits.py": 36,
     "test_lighthouse_run_cli.py": 41,
     "test_lighthouse_run_facts.py": 7,
+    "test_lighthouse_run_launcher.py": 12,
+    "test_lighthouse_run_options.py": 2,
     "test_lighthouse_run_pages.py": 20,
     "test_lighthouse_run_report.py": 23,
     "test_lighthouse_run_serve.py": 8,
     "test_lighthouse_run_url.py": 36,
-    "test_lighthouse_run_url_host.py": 6,
+    "test_lighthouse_run_url_host.py": 8,
 }
 
 # This module's own tests, counted exactly and apart from the floors, so no amount of grouped

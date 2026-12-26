@@ -8,7 +8,9 @@ through the parser; this one pins each on its own, and the axes a bare parser is
 from __future__ import annotations
 
 import argparse
+import math
 import sys
+import threading
 import unittest
 from pathlib import Path
 
@@ -16,6 +18,9 @@ _TOOL_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_TOOL_DIR / "src"))
 
 import pass_args  # noqa: E402 - the tool's private src/, via the insert above
+import pass_bounds  # noqa: E402 - the tool's private src/, via the insert above
+import pass_extension  # noqa: E402 - the tool's private src/, via the insert above
+import pass_targets  # noqa: E402 - the tool's private src/, via the insert above
 import pass_zoom  # noqa: E402 - the tool's private src/, via the insert above
 
 
@@ -80,6 +85,88 @@ class PositiveSecondsTests(unittest.TestCase):
                 ),
             ):
                 pass_args.positive_seconds(bad)
+
+    def test_refuses_non_finite_and_overlong_timeouts(self) -> None:
+        max_base = math.floor(
+            (threading.TIMEOUT_MAX - pass_bounds.RENDER_BOUND_MARGIN_SECONDS)
+            / pass_bounds.RENDER_BOUND_TIMEOUTS
+        )
+        just_over = (
+            threading.TIMEOUT_MAX - pass_bounds.RENDER_BOUND_MARGIN_SECONDS
+        ) / pass_bounds.RENDER_BOUND_TIMEOUTS + 1
+        for bad in (
+            "nan",
+            "inf",
+            "-inf",
+            "1e12",
+            str(threading.TIMEOUT_MAX),
+            str(just_over),
+            str(threading.TIMEOUT_MAX * 2),
+        ):
+            with (
+                self.subTest(bad=bad),
+                self.assertRaisesRegex(
+                    argparse.ArgumentTypeError,
+                    f"more than 0 seconds and at most {max_base}",
+                ),
+            ):
+                pass_args.positive_seconds(bad)
+        self.assertEqual(
+            pass_args.positive_seconds(str(max_base)),
+            float(max_base),
+        )
+
+
+class BoundsPlanTests(unittest.TestCase):
+    """Derived per-rendering bounds cover states, extensions, and screenshots."""
+
+    def test_max_rendering_bound_accounts_for_empty_states_extensions_and_screenshots(
+        self,
+    ) -> None:
+        base = pass_bounds.rendering_bound(10.0)
+        self.assertEqual(
+            pass_bounds.max_rendering_bound(
+                10.0, (), (), pass_extension.NO_ISOLATION, screenshots=False
+            ),
+            base,
+        )
+        state = pass_targets.State(
+            "opened", "/", (), (pass_targets.Action("wait_ms", None, 500),)
+        )
+        plain = pass_targets.Rendering("chromium", "/", 1280, 800, "light", "on")
+        with_state = pass_targets.Rendering(
+            "firefox", "/", 1280, 800, "light", "on", state="opened"
+        )
+        ff_ext = pass_extension.Extension(
+            pass_extension.ExtensionFacts(
+                "firefox", "Ext", "1.0", "ext@example.invalid"
+            ),
+            Path("ext.xpi"),
+        )
+        isolation = pass_extension.Isolation(loopback_only=True, extensions=(ff_ext,))
+        expected = (
+            pass_bounds.rendering_bound(10.0, state)
+            + pass_bounds.extension_bound("firefox", 10.0)
+            + pass_bounds.DOCUMENTS * 10.0
+        )
+        self.assertEqual(
+            pass_bounds.max_rendering_bound(
+                10.0, (plain, with_state), (state,), isolation, screenshots=True
+            ),
+            expected,
+        )
+        self.assertIsNone(
+            pass_bounds.bound_problem(
+                10.0, (plain, with_state), (state,), isolation, screenshots=True
+            )
+        )
+        # A timeout fitting the base bound fails once a state/extension pushes past TIMEOUT_MAX.
+        max_base = math.floor(pass_bounds.max_base_timeout())
+        problem = pass_bounds.bound_problem(
+            max_base, (with_state,), (state,), isolation, screenshots=False
+        )
+        self.assertIsNotNone(problem)
+        self.assertIn(str(math.floor(threading.TIMEOUT_MAX)), problem or "")
 
 
 class ZoomLevelTests(unittest.TestCase):

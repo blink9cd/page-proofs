@@ -49,6 +49,7 @@ sys.path.insert(0, str(TOOL_DIR))
 import print_pass  # noqa: E402, F401 - the CLI, whose bootstrap adds the shared utilities
 
 import bounded_run  # noqa: E402 - a folder beside the tool's, via the CLI's own insert
+import pdf_tools  # noqa: E402 - the tool's private src/, via the insert above
 import print_preflight  # noqa: E402 - the tool's private src/, via the insert above
 from _print_pass_fixtures import Outcome  # noqa: E402 - this folder's fixtures
 from print_targets import (  # noqa: E402 - the tool's private src/
@@ -293,6 +294,11 @@ def require_live_engine() -> None:
             f"the headless shell Playwright pins is not installed at {shell}; "
             f"`{INSTALL_COMMAND}` installs it"
         )
+    missing_poppler = pdf_tools.missing_tools()
+    if missing_poppler:
+        joined = ", ".join(missing_poppler)
+        message = f"poppler's {joined} not found on PATH"
+        raise absent(f"{message}; install poppler")
 
 
 def pinned_shell() -> Path:

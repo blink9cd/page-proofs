@@ -163,15 +163,16 @@ def limit_memory(budget: int) -> bool:
     Called by `serve` alone, never by a test's own process, which a budget would outlive.
     """
     if sys.platform == "win32":  # pragma: only-on win32 - no RLIMIT_AS on Windows
-        return False  # pragma: only-on win32 - as above
-    import resource  # POSIX only, so imported past the Windows return
-
-    try:
-        resource.setrlimit(resource.RLIMIT_AS, (budget, budget))
-    except (ValueError, OSError):
-        # macOS refuses a limit below its own: "current limit exceeds maximum limit".
         return False
-    return True
+    else:  # pragma: only-on posix - RLIMIT_AS is POSIX only
+        import resource  # POSIX only, so imported past the Windows return
+
+        try:
+            resource.setrlimit(resource.RLIMIT_AS, (budget, budget))
+        except (ValueError, OSError):
+            # macOS refuses a limit below its own: "current limit exceeds maximum limit".
+            return False
+        return True
 
 
 def watch_memory(
@@ -187,23 +188,24 @@ def watch_memory(
     and no thread, on Windows. Called by `serve` alone, as `limit_memory` is.
     """
     if sys.platform == "win32":  # pragma: only-on win32 - no getrusage on Windows
-        return None  # pragma: only-on win32 - as above
-    import resource  # POSIX only, so imported past the Windows return
+        return None
+    else:  # pragma: only-on posix - getrusage is POSIX only
+        import resource  # POSIX only, so imported past the Windows return
 
-    # ru_maxrss counts bytes on macOS and kibibytes on Linux.
-    scale = 1 if sys.platform == "darwin" else 1024
+        # ru_maxrss counts bytes on macOS and kibibytes on Linux.
+        scale = 1 if sys.platform == "darwin" else 1024
 
-    def peak() -> int:
-        return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * scale
+        def peak() -> int:
+            return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * scale
 
-    watch = threading.Thread(
-        target=watch_peak,
-        args=(budget, interval, peak, end),
-        name="memory budget",
-        daemon=True,
-    )
-    watch.start()
-    return watch
+        watch = threading.Thread(
+            target=watch_peak,
+            args=(budget, interval, peak, end),
+            name="memory budget",
+            daemon=True,
+        )
+        watch.start()
+        return watch
 
 
 def watch_peak(

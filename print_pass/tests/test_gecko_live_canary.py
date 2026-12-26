@@ -33,15 +33,15 @@ from unittest import mock
 import _gecko_canary as canary
 
 #: A stand-in folder and listener port for a canary's config: nothing is written or reached.
-_SRV: Final = Path("/srv/fence")
+_SRV: Final = Path("/srv/fence").resolve()
 _PORT: Final = 49152
 
 #: A config every check accepts, as the proof writes it.
 _GOOD: Final = {
     "loopback_port": _PORT,
-    "canary_file": "/srv/fence/canary.txt",
-    "report": "/srv/fence/canary.json",
-    "child_report": "/srv/fence/child.json",
+    "canary_file": str(_SRV / "canary.txt"),
+    "report": str(_SRV / "canary.json"),
+    "child_report": str(_SRV / "child.json"),
 }
 
 
@@ -102,7 +102,9 @@ class CanaryProbesTest(unittest.TestCase):
             "EPERM": raises(PermissionError(errno.EPERM, "denied")),
             canary.LOOKUP_FAILED: raises(socket.gaierror(8, "no name")),
             "TimeoutError": raises(TimeoutError()),
-            "ECONNREFUSED": raises(ConnectionRefusedError(errno.ECONNREFUSED, "no")),
+            errno.errorcode[errno.ECONNREFUSED]: raises(
+                ConnectionRefusedError(errno.ECONNREFUSED, "no")
+            ),
             "OSError": raises(OSError("dlopen: no such library")),
             canary.OK: lambda: None,
             # An action that names its own outcome, as the service check names its answer.
@@ -199,7 +201,9 @@ class ResolverSocketTest(unittest.TestCase):
     ) -> None:
         file = self.root / "not-a-socket"
         file.write_text("canary\n", encoding="utf-8", newline="\n")
-        self.assertEqual(self.outcome_making_no_socket(file), "ENOTSOCK")
+        self.assertEqual(
+            self.outcome_making_no_socket(file), errno.errorcode[errno.ENOTSOCK]
+        )
 
     def test_a_socket_that_is_there_is_connected_to(self) -> None:
         if sys.platform == "win32":
@@ -306,9 +310,10 @@ class CanaryConfigTest(unittest.TestCase):
 
     def test_a_childs_config_keeps_the_targets_and_starts_no_child(self) -> None:
         parent = canary.parse_config(_config_text())
+        child = str(_SRV / "child.json")
         self.assertEqual(
-            canary.child_config(parent, "/srv/fence/child.json"),
-            {**_GOOD, "report": "/srv/fence/child.json", "child_report": None},
+            canary.child_config(parent, child),
+            {**_GOOD, "report": child, "child_report": None},
         )
 
     def test_a_config_the_proof_wrote_reads_back_whole(self) -> None:

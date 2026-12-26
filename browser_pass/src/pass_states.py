@@ -23,6 +23,7 @@ from collections.abc import Callable, Mapping
 from typing import Protocol
 from urllib.parse import urlsplit
 
+from pass_bounds import state_bound as state_bound
 from pass_probe import MS_PER_SECOND
 from pass_targets import Action, Rendering, State
 from playwright.sync_api import Error as PlaywrightError
@@ -107,18 +108,6 @@ def storage_state(state: State | None, base_url: str) -> StorageState | None:
             }
         ],
     }
-
-
-def state_bound(state: State | None, timeout: float) -> float:
-    """What reaching `state` adds to its rendering's watchdog bound, in seconds; none for a load.
-
-    Each action may take one `timeout` (a wait takes its own length, and is given both), and so
-    may the settle after the actions.
-    """
-    if state is None:
-        return 0.0
-    waits_ms = sum(action.ms or 0 for action in state.actions)
-    return timeout * (len(state.actions) + 1) + waits_ms / MS_PER_SECOND
 
 
 def state_for(rendering: Rendering, states: Mapping[str, State]) -> State | None:

@@ -138,11 +138,13 @@ STORED = State(
 _WEBKIT_REFUSALS = {
     "darwin": "(Could not connect to the server.)",
     "linux": "(Could not connect to proxy server 127.0.0.1",
+    "win32": "(Could not connect to server)",
 }
 
 #: Whether WebKit's WebRTC is measured to finish gathering on a platform, which makes its UDP
 #: reach a verdict there. On macOS and Linux CI it is measured not to finish within a rendering
-#: against an unanswered STUN socket, so a count of none there is no verdict.
+#: against an unanswered STUN socket, so a count of none there is no verdict. Playwright's Windows
+#: WebKit build ships without RTCPeerConnection and is checked directly in test_pass_loopback_live.
 _WEBKIT_GATHERS = {"linux": False, "darwin": False}
 
 ACTED = "fixture extension: root on, style true"

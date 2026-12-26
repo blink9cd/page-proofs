@@ -92,6 +92,12 @@ class ParseTargetsTests(unittest.TestCase):
         targets = pass_targets.parse_targets(_with(base_url="http://127.0.0.1:8123/"))
         self.assertEqual(targets.base_url, "http://127.0.0.1:8123")
 
+    def test_lowercases_base_url_scheme_and_netloc_keeping_path_case(self) -> None:
+        targets = pass_targets.parse_targets(
+            _with(base_url="HTTP://LOCALHOST:8123/Under/Path/")
+        )
+        self.assertEqual(targets.base_url, "http://localhost:8123/Under/Path")
+
     def test_a_page_named_twice_is_measured_once(self) -> None:
         targets = pass_targets.parse_targets(_with(pages=["/", "/archive/", "/"]))
         self.assertEqual(targets.pages, ("/", "/archive/"))
@@ -202,6 +208,8 @@ class ParseTargetsTests(unittest.TestCase):
             "http://127.0.0.1:8080/?q=1",
             "http://127.0.0.1:8080/#frag",
             "http://127.0.0.1:99999",
+            "http://127.0.0.1:0",
+            "https://127.0.0.1:0",
             "http://exam%70le.com",
             "http://caf\u00e9.example",
             "http://127.0.0.1:8080/caf\u00e9",

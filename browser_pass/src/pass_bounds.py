@@ -15,9 +15,26 @@ Entry point assumptions: the standard library alone, and pure arithmetic.
 
 from __future__ import annotations
 
+import math
+import threading
+from collections.abc import Mapping, Sequence
+
+from pass_extension import Isolation
 from pass_hand_off import FOLLOWED_HAND_OFFS
-from pass_states import state_bound
-from pass_targets import State
+from pass_targets import Rendering, State
+from pass_watchdog import check_bound
+
+#: Milliseconds per second, for converting state `wait_ms` steps into seconds.
+_MS_PER_SECOND = 1000.0
+
+#: How many launches each engine gets to load an extension: Firefox one relaunch more.
+EXTENSION_LAUNCHES: Mapping[str, int] = {"chromium": 1, "firefox": 2}
+
+#: Contexts a rendering opens: its own, and its late-script load's.
+CONTEXTS_PER_RENDERING = 2
+
+#: A persistent context that has not closed (and its browser with it) in this long has wedged.
+PERSISTENT_CLOSE_SECONDS = 60.0
 
 #: How many pages one rendering can be measured in: its own, and each it is handed on to.
 DOCUMENTS = FOLLOWED_HAND_OFFS + 1
@@ -47,10 +64,28 @@ RENDER_BOUND_TIMEOUTS = (
 RENDER_BOUND_MARGIN_SECONDS = 30.0
 
 
+def state_bound(state: State | None, timeout: float) -> float:
+    """What reaching `state` adds to its rendering's watchdog bound, in seconds; none for a load.
+
+    Each action may take one `timeout` (a wait takes its own length, and is given both), and so
+    may the settle after the actions.
+    """
+    if state is None:
+        return 0.0
+    waits_ms = sum(action.ms or 0 for action in state.actions)
+    return timeout * (len(state.actions) + 1) + waits_ms / _MS_PER_SECOND
+
+
+def extension_bound(engine: str, timeout: float) -> float:
+    """What loading an extension for `engine` adds to a rendering's bound, in seconds."""
+    per_launch = 2 * timeout + PERSISTENT_CLOSE_SECONDS
+    return CONTEXTS_PER_RENDERING * EXTENSION_LAUNCHES[engine] * per_launch
+
+
 def rendering_bound(timeout: float, state: State | None = None) -> float:
     """How long one rendering may take, at `timeout` per step, before it is abandoned.
 
-    A rendering of a `state` is given its steps' time on top (`pass_states.state_bound`), in
+    A rendering of a `state` is given its steps' time on top (`state_bound`), in
     each page it is measured in.
     """
     return (
@@ -58,3 +93,57 @@ def rendering_bound(timeout: float, state: State | None = None) -> float:
         + RENDER_BOUND_MARGIN_SECONDS
         + DOCUMENTS * state_bound(state, timeout)
     )
+
+
+def max_base_timeout() -> float:
+    """Largest `--timeout` whose base rendering bound still fits `threading.TIMEOUT_MAX`."""
+    return (threading.TIMEOUT_MAX - RENDER_BOUND_MARGIN_SECONDS) / RENDER_BOUND_TIMEOUTS
+
+
+def max_rendering_bound(
+    timeout: float,
+    renderings: Sequence[Rendering],
+    states: Sequence[State],
+    isolation: Isolation,
+    *,
+    screenshots: bool,
+) -> float:
+    """Worst-case per-rendering watchdog bound across `renderings`, in seconds."""
+    by_name = {state.name: state for state in states}
+    picture = DOCUMENTS * timeout if screenshots else 0.0
+    return max(
+        (
+            rendering_bound(timeout, None if r.state is None else by_name[r.state])
+            + (
+                extension_bound(r.engine, timeout)
+                if isolation.extension(r.engine) is not None
+                else 0.0
+            )
+            + picture
+            for r in renderings
+        ),
+        default=rendering_bound(timeout, None) + picture,
+    )
+
+
+def bound_problem(
+    timeout: float,
+    renderings: Sequence[Rendering],
+    states: Sequence[State],
+    isolation: Isolation,
+    *,
+    screenshots: bool,
+) -> str | None:
+    """Why `timeout` overruns `Watchdog`'s limit for this run, or `None` when it fits."""
+    worst = max_rendering_bound(
+        timeout, renderings, states, isolation, screenshots=screenshots
+    )
+    try:
+        check_bound(worst)
+    except ValueError:
+        limit = math.floor(threading.TIMEOUT_MAX)
+        return (
+            f"--timeout {timeout:g}s gives a per-rendering watchdog bound of "
+            f"{worst:g}s, past the platform limit of {limit}s"
+        )
+    return None

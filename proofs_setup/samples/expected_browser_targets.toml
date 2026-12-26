@@ -1,0 +1,12 @@
+# Starter browser_pass targets for sample.
+pages = ["/"]
+
+[[viewport]]
+width = 390
+height = 844
+rotates = true
+
+[[viewport]]
+width = 1280
+height = 800
+rotates = false

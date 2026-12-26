@@ -12,6 +12,7 @@ builders reproduce poppler's own layout, so a suite can add rows the capture lac
 
 from __future__ import annotations
 
+import os
 import stat
 import sys
 from pathlib import Path
@@ -92,8 +93,20 @@ def image_line(
 
 
 def write_script(path: Path, body: str) -> Path:
-    """Write `body` as an executable Python script run by this suite's own interpreter."""
+    """Write `body` as an executable Python script run by this suite's own interpreter.
+
+    On Windows `CreateProcess` cannot execute an extensionless shebang script, so this
+    writes `<name>.py` beside a `<name>.cmd` shim that invokes `sys.executable`.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
+    if sys.platform == "win32":
+        script = path.with_suffix(".py")
+        script.write_text(body, encoding="utf-8", newline="\n")
+        shim = path.with_suffix(".cmd")
+        shim.write_text(
+            f'@"{sys.executable}" "{script}" %*\r\n', encoding="utf-8", newline=""
+        )
+        return shim
     # LF newlines on every host: a CR left on the shebang line names no interpreter.
     path.write_text(f"#!{sys.executable}\n{body}", encoding="utf-8", newline="\n")
     path.chmod(path.stat().st_mode | stat.S_IXUSR)
@@ -103,10 +116,16 @@ def write_script(path: Path, body: str) -> Path:
 def fake_bin(bin_dir: Path, name: str, body: str) -> dict[str, str]:
     """Write a fake `name` into `bin_dir`; return the environment whose PATH is `bin_dir` alone.
 
-    Nothing inherited is kept: a fake's shebang names its interpreter absolutely, so it needs
-    no PATH, and a tool no fake stands in for is then not found at all rather than reaching
-    the host's own copy. (bounded_run's timeout kill cannot find `ps` either, and falls back
-    to killing the fake's own process group, which is the whole of a one-process fake.)
+    Nothing inherited is kept on POSIX: a fake's shebang names its interpreter absolutely, so
+    it needs no PATH, and a tool no fake stands in for is then not found at all rather than
+    reaching the host's own copy. On Windows, `PATHEXT`, `SYSTEMROOT`, and `COMSPEC` are kept
+    so `.cmd` shims and Winsock initialize without adding any other folder to `PATH`.
     """
     write_script(bin_dir / name, body)
+    if sys.platform == "win32":
+        env = {"PATH": str(bin_dir), "PATHEXT": ".COM;.EXE;.BAT;.CMD"}
+        for key in ("SYSTEMROOT", "COMSPEC"):
+            if key in os.environ:
+                env[key] = os.environ[key]
+        return env
     return {"PATH": str(bin_dir)}

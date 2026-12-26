@@ -34,7 +34,9 @@ from pass_extension import Extension, Isolation  # noqa: E402 - the tool's priva
 _ALL = ("chromium", "firefox", "webkit")
 #: The served origin's port the guarded runs here are launched for.
 _PORT = 8123
-_GUARDED = Isolation(loopback_only=True).serving(f"http://127.0.0.1:{_PORT}")
+_GUARDED = Isolation(loopback_only=True).serving(
+    f"http://127.0.0.1:{_PORT}", refusing_port=pass_guard.REFUSING_PORT
+)
 
 
 class GuardOptionsTests(unittest.TestCase):
@@ -126,10 +128,16 @@ class ServedOriginTests(unittest.TestCase):
             with self.subTest(base_url=base_url):
                 served = Isolation(loopback_only=True).serving(base_url)
                 self.assertEqual(served.served_port, port)
+                self.assertIsNotNone(served.refusing_port)
                 self.assertTrue(served.loopback_only)
 
     def test_a_url_that_names_no_http_port_is_refused(self) -> None:
         for base_url in ("ftp://127.0.0.1", "http://127.0.0.1:99999"):
+            with self.subTest(base_url=base_url), self.assertRaises(ValueError):
+                pass_guard.served_port(base_url)
+
+    def test_port_zero_is_refused(self) -> None:
+        for base_url in ("http://127.0.0.1:0", "https://127.0.0.1:0"):
             with self.subTest(base_url=base_url), self.assertRaises(ValueError):
                 pass_guard.served_port(base_url)
 

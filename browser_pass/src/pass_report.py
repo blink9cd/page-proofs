@@ -35,13 +35,7 @@ from pass_records import comparison_record, rendering_record
 from pass_redirects import Redirect, report_lines
 from pass_reduced_motion import reduced_motion_lines
 from pass_screenshots import screenshot_lines
-from pass_shift import (
-    LATE_SHIFT,
-    MEASURED,
-    NOT_MEASURED,
-    THRESHOLD,
-    LateShift,
-)
+from pass_shift import LATE_SHIFT, MEASURED, NOT_MEASURED, THRESHOLD, LateShift
 from pass_targets import Rendering, page_label
 from pass_zoom import PLAIN_ZOOM, zoom_lines
 
@@ -198,7 +192,9 @@ def _write_atomic_text(target: Path, text: str) -> None:
         dir=target.parent, prefix=f".{target.name}.", suffix=".tmp"
     )
     try:
-        with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as stream:
+        with os.fdopen(
+            handle, "w", encoding="utf-8", errors="backslashreplace", newline="\n"
+        ) as stream:
             stream.write(text)
         os.replace(temp, target)
     finally:
@@ -424,7 +420,8 @@ def _late_shift_row(results: Sequence[RenderingResult], engine: str) -> list[str
     measured = [r for r in mine if _measured(r)]
     if not measured:
         unmeasured = _unmeasured(mine) if mine else LateShift(NOT_MEASURED)
-        return [engine, f"{unmeasured.status}: {unmeasured.reason}", "—", "—", "—"]
+        reason = plain_text(unmeasured.reason, in_table=True)
+        return [engine, f"{unmeasured.status}: {reason}", "—", "—", "—"]
     largest = max(measured, key=lambda r: r.late_shift.score)
     above = sum(1 for r in measured if r.late_shift.score > THRESHOLD)
     return [

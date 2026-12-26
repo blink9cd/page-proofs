@@ -34,21 +34,15 @@ from __future__ import annotations
 
 import argparse
 import functools
-import io
-import os
 import signal
-import socket
-import socketserver
 import sys
 import threading
 import time
+import urllib.error
 from collections.abc import Iterator, Sequence
 from contextlib import ExitStack, contextmanager
-from http import HTTPStatus
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import FrameType
-from typing import BinaryIO
 
 # The shared --help formatter and UTF-8 stdio policy live in sibling folders; resolve them from
 # this file's own location, not the working directory, so moving the tree needs no edit here.
@@ -72,206 +66,47 @@ from loopbacksite_confirm import (  # noqa: E402 - import follows the sys.path b
 )
 from loopbacksite_refresh import (  # noqa: E402 - import follows the sys.path bootstrap above
     LOOPBACK_HOST as LOOPBACK_HOST,
-    LOOPBACK_HOSTS,
     MetaRefresh as MetaRefresh,
     parse_meta_refresh as parse_meta_refresh,
     read_meta_refresh as read_meta_refresh,
 )
-
-#: Port 0 asks the operating system for any free port; the highest a TCP port can be.
-_ANY_FREE_PORT, _HIGHEST_PORT = 0, 65535
+from loopbacksite_server import (  # noqa: E402 - import follows the sys.path bootstrap above
+    _DeepQueueServer,
+    _LoopbackOnlyHandler,
+)
 
 #: The Content-Type a not-found file is answered with, whatever its name. The file is a site's
 #: HTML 404 page, written in UTF-8, so the header names both rather than leaving the charset to
 #: sniffing.
 NOT_FOUND_CONTENT_TYPE = "text/html; charset=utf-8"
 
-#: How many connections may wait for the accept loop at once. `socketserver` passes 5 to
-#: `listen`, and one browser load of a page with its stylesheets and module graph opens more
-#: connections in parallel than that. On macOS a connection that finds the queue full is RESET
-#: rather than retried, so a random stylesheet or module fails and the page renders broken in a
-#: way the change under review did not cause. The kernel caps the value at its own maximum.
-_REQUEST_QUEUE_DEPTH = 128
+#: Port 0 asks the operating system for any free port; the highest a TCP port can be.
+_ANY_FREE_PORT, _HIGHEST_PORT = 0, 65535
 
 #: How long shutdown waits for the serving thread, which exits promptly once asked.
 _JOIN_SECONDS = 10.0
 
-#: How often the serving loop looks for a shutdown request. `shutdown()` blocks until the
-#: loop's current `select` times out, so this is what every exit from `serve_directory` costs:
-#: at socketserver's own 0.5 s each exit took nearly all of it, paid once per served tree by
-#: a test suite that serves one per case, many times a run. Twenty idle wake-ups a second cost
-#: nothing measurable.
+#: How often the serving loop looks for a shutdown request.
 _SHUTDOWN_POLL_SECONDS = 0.05
-
-#: What a client hanging up mid-request raises in the handler: on POSIX a write raises either
-#: of the first two, depending on timing, and a read raises the first; on Windows a write to a
-#: client that closed mid-response raises the third (WinError 10053). A browser hangs up like
-#: this whenever it closes a page or abandons a connection mid-request, so none is a fault of
-#: the server.
-_CLIENT_HANG_UPS = (ConnectionResetError, BrokenPipeError, ConnectionAbortedError)
 
 #: The server paths the CLI confirms when `--pages` is not given.
 DEFAULT_PAGES = ("/",)
 
-#: The characters a page to confirm may hold: printable ASCII without the space. `http.client`
-#: refuses to send anything else in a request path, raising an error that is no `OSError`:
-#: the very traceback a refusal at parse time exists to prevent.
+#: The characters a page to confirm may hold: printable ASCII without the space.
 PAGE_CHARACTERS = frozenset(map(chr, range(ord("!"), ord("~") + 1)))
 
 #: Bound on each fetch the CLI makes of its own server to confirm a page.
 _CONFIRM_TIMEOUT_SECONDS = 10.0
 
-#: The signals that stop the CLI. Each gets a handler installed explicitly: a process launched
-#: in the background can inherit SIGINT as ignored, and an ignored signal never becomes
-#: Python's default KeyboardInterrupt.
+#: The signals that stop the CLI.
 STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM)
 
-#: How often the CLI checks for a requested stop. A signal cuts a sleep short only long enough
-#: to run its handler, and the sleep then resumes, so this bounds how long stopping takes.
+#: How often the CLI checks for a requested stop.
 _STOP_POLL_SECONDS = 0.2
 
 #: Exit statuses: a clean stop, and a tree the CLI could not serve honestly.
 _EXIT_STOPPED = 0
 _EXIT_CANNOT_SERVE = 2
-
-
-def _is_encodable_path(path: str) -> bool:
-    """Whether `open()` could even try `path`, rather than refusing it with ValueError.
-
-    `open()` refuses two kinds of name before the OS sees them, each with a ValueError: one
-    holding NUL (`%00` decodes to it), and one the filesystem encoding cannot encode: a lone
-    surrogate such as `%ED%A0%80`, which the standard library's path translation decodes with
-    `surrogatepass`. `os.fsencode` catches the second and passes NUL through, so both are
-    tested. Every other name the OS cannot open fails with OSError, which the standard library
-    already answers 404.
-    """
-    if "\0" in path:
-        return False
-    try:
-        os.fsencode(path)
-    # Windows encodes file names with `surrogatepass`, so a lone surrogate encodes there and
-    # reaches the OS, which refuses it with the OSError answered 404: this runs on POSIX only.
-    except ValueError:  # pragma: only-on posix
-        return False
-    return True
-
-
-def _own_hosts(port: int) -> frozenset[str]:
-    """The `Host` values a browser sends for this server: either loopback name, with its port."""
-    return frozenset(f"{name}:{port}" for name in LOOPBACK_HOSTS)
-
-
-class _DeepQueueServer(ThreadingHTTPServer):
-    """A threading HTTP server whose listen queue holds a browser's burst of connections.
-
-    Threading covers the handling, not the accepting: one loop still accepts every connection,
-    so a burst queues behind it however many handler threads are free.
-    """
-
-    request_queue_size = _REQUEST_QUEUE_DEPTH
-
-    def handle_error(
-        self,
-        request: socket.socket | tuple[bytes, socket.socket],
-        client_address: object,
-    ) -> None:
-        """Drop a client's hang-up silently; report every other handler failure as usual.
-
-        socketserver calls this from inside its `except`, so the failure is the exception
-        being handled, not an argument.
-        """
-        if isinstance(sys.exception(), _CLIENT_HANG_UPS):
-            # The default prints a full traceback here, and a passing run that closes pages
-            # mid-request would then read as failing, burying any real error among the noise.
-            return
-        super().handle_error(request, client_address)
-
-
-class _LoopbackOnlyHandler(SimpleHTTPRequestHandler):
-    """A static-file handler that answers only its own loopback origin, and logs nothing.
-
-    Given a not-found file, it answers every request that has no file with that file and
-    status 404; without one, a miss is the standard library's own error page, unchanged.
-    """
-
-    def __init__(
-        self,
-        request: socket.socket | tuple[bytes, socket.socket],
-        client_address: tuple[str, int],
-        server: socketserver.BaseServer,
-        *,
-        directory: str,
-        not_found: Path | None,
-    ) -> None:
-        """Keep the not-found file FIRST: the base initializer handles the whole request."""
-        self._not_found = not_found
-        super().__init__(request, client_address, server, directory=directory)
-
-    def send_head(self) -> io.BytesIO | BinaryIO | None:
-        """Refuse a foreign `Host` with 403 before any file is opened; otherwise serve as usual.
-
-        GET and HEAD both come through here before a file is touched, so one check covers
-        both. The port is read off the connection the request arrived on, which is the port
-        the browser had to name.
-        """
-        port = self.connection.getsockname()[1]
-        if self.headers.get("Host") not in _own_hosts(port):
-            self.send_error(
-                HTTPStatus.FORBIDDEN, "this server answers only its own loopback origin"
-            )
-            return None
-        if not _is_encodable_path(self.translate_path(self.path)):
-            # `open()` refuses a name it cannot encode with ValueError, not the OSError the
-            # standard library answers 404 for, so the handler would die mid-request: a
-            # traceback here, a connection reset at the client. No file can hold the name,
-            # so it is a miss like any other, answered the same 404 (the not-found file too).
-            self.send_error(HTTPStatus.NOT_FOUND)
-            return None
-        return super().send_head()
-
-    def send_error(
-        self, code: int, message: str | None = None, explain: str | None = None
-    ) -> None:
-        """Answer a 404 with the not-found file when there is one; any other error as usual.
-
-        Every "no file here" decision the standard library makes ends in this call with 404,
-        so answering here keeps its own resolution (the index lookup, and the redirect that
-        adds a directory's missing slash) rather than re-deriving it.
-        """
-        body = self._not_found_body() if code == HTTPStatus.NOT_FOUND else None
-        if body is None:
-            super().send_error(code, message, explain)
-            return
-        self.send_response(HTTPStatus.NOT_FOUND)
-        self.send_header("Content-Type", NOT_FOUND_CONTENT_TYPE)
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        if self.command != "HEAD":
-            self.wfile.write(body)
-
-    def list_directory(self, path: str | os.PathLike[str]) -> io.BytesIO | None:
-        """List a directory with no index as usual, unless there is a not-found file.
-
-        GitHub Pages lists no directory, so with a not-found file such a directory is a miss.
-        """
-        if self._not_found is None:
-            return super().list_directory(path)
-        self.send_error(HTTPStatus.NOT_FOUND)
-        return None
-
-    def _not_found_body(self) -> bytes | None:
-        """The not-found file's bytes, read now like any file's, or None if there are none."""
-        if self._not_found is None:
-            return None
-        try:
-            return self._not_found.read_bytes()
-        except OSError:
-            # Removed or unreadable since it was checked at startup. Python's own page still
-            # answers 404 honestly, where failing here would drop the connection instead.
-            return None
-
-    def log_message(self, format: str, *args: object) -> None:
-        """Drop the access-log line; callers report what they served themselves."""
 
 
 @contextmanager
@@ -341,28 +176,24 @@ def wait_for_stop(stop: StopFlag, poll_seconds: float = _STOP_POLL_SECONDS) -> N
 
 
 def _server_path(text: str) -> str:
-    """Parse the `--not-found` value: a server path, so it starts with /.
-
-    Not held to `PAGE_CHARACTERS`: it names the file a miss is answered with on disk, and is
-    never itself sent in a request.
-    """
+    """Parse the `--not-found` value: a server path starting with `/` and free of controls."""
     if not text.startswith("/"):
         raise argparse.ArgumentTypeError(
             f"{text!r} is not a server path: start it with /"
+        )
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in text):
+        raise argparse.ArgumentTypeError(
+            f"{text!r} holds a control character and cannot be a server path"
         )
     return text
 
 
 def page_path(text: str) -> str:
-    """Parse one page to confirm: a server path a request can carry exactly as typed.
-
-    Public, as an argparse `type`: every CLI that confirms its pages through `confirm_serves`
-    parses them with this, so the rule and its advice live once. A page outside
-    `PAGE_CHARACTERS` is refused with advice to rename its file, never to percent-encode it:
-    `page_file` maps a page to its file undecoded, while a server decodes the request, so an
-    encoded page names no file and can never be confirmed.
-    """
-    _server_path(text)
+    """Parse one page to confirm: a server path a request can carry exactly as typed."""
+    if not text.startswith("/"):
+        raise argparse.ArgumentTypeError(
+            f"{text!r} is not a server path: start it with /"
+        )
     if not PAGE_CHARACTERS.issuperset(text):
         raise argparse.ArgumentTypeError(
             f"{text!r} holds a space, a control or a non-ASCII character, so it cannot be "
@@ -445,6 +276,8 @@ def _confirm_pages(
                 not_found=not_found,
             )
         except (OSError, SiteServeError) as error:
+            if isinstance(error, urllib.error.HTTPError):
+                error.close()
             print(f"error: {page} was not confirmed: {error}", file=sys.stderr)
             return False
     return True

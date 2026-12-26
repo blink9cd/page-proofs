@@ -88,13 +88,14 @@ class GuardTests(unittest.TestCase):
             def kill(self) -> None:
                 raise OSError("no such process")
 
-        self.guard.watch(_Unkillable(), Path("/scratch-root"))
+        root = Path("/scratch-root")
+        self.guard.watch(_Unkillable(), root)
         with self.assertRaises(OSError):
             self.guard.on_expire("x")
         self.assertEqual(
             self.log,
             [
-                ("warn", "the scratch folder was left in place: /scratch-root"),
+                ("warn", f"the scratch folder was left in place: {root}"),
                 ("abandon", "x"),
             ],
         )

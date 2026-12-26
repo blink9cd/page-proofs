@@ -32,6 +32,7 @@ Playwright installed; `pass_launch.launch_options` hands these options to each l
 
 from __future__ import annotations
 
+import socket
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
@@ -41,7 +42,9 @@ if TYPE_CHECKING:  # pragma: no cover - read by the type checker alone, never ru
 #: The one host the egress guard lets a request reach: the address `--serve` listens on.
 LOOPBACK_HOST = "127.0.0.1"
 
-#: A port nothing listens on (discard), where the guard sends every off-loopback request.
+#: Fallback port when an `Isolation` names no refusing port of its own; live runs pick an
+#: unused ephemeral port (`unused_loopback_port`) because a host with the RFC 863 discard
+#: service enabled on port 9 accepts and silently drops proxied connections.
 REFUSING_PORT = 9
 
 #: The proxy every request the guard refuses is sent to, on that port.
@@ -96,16 +99,28 @@ WEBKIT_GUARD_PROXY = {
 }
 
 
+def unused_loopback_port() -> int:
+    """An ephemeral loopback TCP port nothing is listening on when chosen."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind((LOOPBACK_HOST, 0))
+        return int(probe.getsockname()[1])
+
+
 def served_port(base_url: str) -> int:
     """The port of the origin `base_url` is on: the one it names, or its scheme's default.
 
     Raises:
-        ValueError: it names a port that is not one, or its scheme is not http(s).
+        ValueError: it names port 0 or a port that is not one, or its scheme is not http(s).
     """
     parts = urlsplit(base_url)
     if parts.scheme not in _DEFAULT_PORTS:
         raise ValueError(f"{base_url} is not an http(s) url")
-    return parts.port or _DEFAULT_PORTS[parts.scheme]
+    port = parts.port
+    if port is None:
+        return _DEFAULT_PORTS[parts.scheme]
+    if port == 0:
+        raise ValueError(f"{base_url} names port 0")
+    return port
 
 
 def guard_options(engine: str, isolation: Isolation) -> dict[str, Any]:
@@ -124,14 +139,15 @@ def guard_options(engine: str, isolation: Isolation) -> dict[str, Any]:
         raise ValueError(
             "the guard admits the served origin alone, and no origin is served"
         )
+    refusing = isolation.refusing_port or REFUSING_PORT
     if engine == "chromium":
-        return {"channel": CHROMIUM_CHANNEL, "args": _chromium_args(port)}
+        return {"channel": CHROMIUM_CHANNEL, "args": _chromium_args(port, refusing)}
     if engine == "firefox":
-        return {"firefox_user_prefs": _firefox_prefs(port)}
-    return {"proxy": dict(WEBKIT_GUARD_PROXY)}
+        return {"firefox_user_prefs": _firefox_prefs(port, refusing)}
+    return {"proxy": _webkit_proxy(refusing)}
 
 
-def _chromium_args(port: int) -> list[str]:
+def _chromium_args(port: int, refusing_port: int) -> list[str]:
     """Chromium's guard for the origin served on `port`: its switches, then its proxy.
 
     `<-loopback>` removes Chromium's implicit loopback bypass, and comes first because Chromium
@@ -140,14 +156,24 @@ def _chromium_args(port: int) -> list[str]:
     bypass = f"<-loopback>;{LOOPBACK_HOST}:{port}"
     return [
         *CHROMIUM_GUARD_ARGS,
-        f"--proxy-server={REFUSING_PROXY}",
+        f"--proxy-server=http://{LOOPBACK_HOST}:{refusing_port}",
         f"--proxy-bypass-list={bypass}",
     ]
 
 
-def _firefox_prefs(port: int) -> dict[str, str | int | bool]:
+def _firefox_prefs(port: int, refusing_port: int) -> dict[str, str | int | bool]:
     """Firefox's guard prefs for the origin served on `port`, the one its proxy is bypassed for."""
     return {
         **FIREFOX_GUARD_PREFS,
+        "network.proxy.http_port": refusing_port,
+        "network.proxy.ssl_port": refusing_port,
         "network.proxy.no_proxies_on": f"{LOOPBACK_HOST}:{port}",
+    }
+
+
+def _webkit_proxy(refusing_port: int) -> dict[str, str]:
+    """WebKit's guard proxy sending every non-loopback request to `refusing_port`."""
+    return {
+        **WEBKIT_GUARD_PROXY,
+        "server": f"http://{LOOPBACK_HOST}:{refusing_port}",
     }

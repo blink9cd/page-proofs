@@ -14,9 +14,12 @@ bounds; called by the CLI with this `src/` already on `sys.path`.
 from __future__ import annotations
 
 import argparse
+import math
 
+from pass_bounds import max_base_timeout, rendering_bound
 from pass_forced_colors import FORCED_COLORS, NO_FORCED_COLORS
 from pass_targets import ENGINES, MODES, ORIENTATIONS, SCRIPTS
+from pass_watchdog import check_bound
 from pass_zoom import MAX_ZOOM, PLAIN_ZOOM
 
 
@@ -72,15 +75,21 @@ def add_axis_options(parser: argparse.ArgumentParser) -> None:
 
 
 def positive_seconds(text: str) -> float:
-    """Parse `--timeout`: a positive number of seconds."""
+    """Parse `--timeout`: positive finite seconds whose rendering bound fits the watchdog."""
     try:
         value = float(text)
     except ValueError as error:
         raise argparse.ArgumentTypeError(
             f"{text!r} is not a number of seconds"
         ) from error
-    if value <= 0:
-        raise argparse.ArgumentTypeError("--timeout must be more than 0 seconds")
+    try:
+        check_bound(value)
+        check_bound(rendering_bound(value))
+    except ValueError as error:
+        limit = math.floor(max_base_timeout())
+        raise argparse.ArgumentTypeError(
+            f"--timeout must be more than 0 seconds and at most {limit}"
+        ) from error
     return value
 
 

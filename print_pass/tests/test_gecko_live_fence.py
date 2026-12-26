@@ -80,6 +80,7 @@ def _under(home: Path) -> tuple[Path, ...]:
     return tuple(home.joinpath(*parts) for parts in _FIREFOX_PARTS)
 
 
+@unittest.skipIf(sys.platform == "win32", "Seatbelt profiles are macOS/POSIX only")
 class SeatbeltProfileTest(unittest.TestCase):
     """The fence's text: the measured network rules, then every read under each folder denied."""
 
@@ -134,7 +135,7 @@ class ReadersFoldersTest(unittest.TestCase):
         self.assertEqual(firefox_data_folders((self.link,)), _under(self.home))
 
     def test_two_homes_give_both_sets_of_folders(self) -> None:
-        other = Path("/srv/account-home")
+        other = Path("/srv/account-home").resolve()
         self.assertEqual(
             firefox_data_folders((self.home, other)),
             (*_under(self.home), *_under(other)),
@@ -177,6 +178,7 @@ class ReadersFoldersTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "not absolute"):
             firefox_data_folders((self.home, Path("relative/home")))
 
+    @unittest.skipIf(sys.platform == "win32", "Seatbelt profiles forbid backslashes")
     def test_the_fence_denies_a_linked_folder_under_its_targets_path(self) -> None:
         fence = make_fence(self.root, (self.link / "Library",))
         text = fence.profile.read_text(encoding="utf-8")
@@ -189,6 +191,7 @@ class ReadersFoldersTest(unittest.TestCase):
         self.assertEqual(sorted(self.root.iterdir()), [self.home, self.link])
 
 
+@unittest.skipIf(sys.platform == "win32", "POSIX shims are macOS/POSIX only")
 class ShimTest(unittest.TestCase):
     """The shim: its pid recorded, its arguments kept, then the real driver under the fence."""
 
@@ -284,19 +287,21 @@ class RunSetupTest(unittest.TestCase):
     """What the run is given: its `PATH`, what it skips on, and where its scratch was."""
 
     def test_the_runs_path_puts_the_shim_folder_first_and_keeps_the_rest(self) -> None:
+        shim = Path("/srv/shim")
         base = {"PATH": f"/srv/a{os.pathsep}/srv/b", "OTHER": "kept"}
-        env = fenced_env(Path("/srv/shim"), base)
+        env = fenced_env(shim, base)
         self.assertEqual(
             env,
-            {"PATH": f"/srv/shim{os.pathsep}/srv/a{os.pathsep}/srv/b", "OTHER": "kept"},
+            {"PATH": f"{shim}{os.pathsep}/srv/a{os.pathsep}/srv/b", "OTHER": "kept"},
         )
         self.assertEqual(base["PATH"], f"/srv/a{os.pathsep}/srv/b")
 
     def test_a_base_with_no_path_searches_the_shim_folder_then_the_default(
         self,
     ) -> None:
-        env = fenced_env(Path("/srv/shim"), {})
-        self.assertEqual(env["PATH"], f"/srv/shim{os.pathsep}{os.defpath}")
+        shim = Path("/srv/shim")
+        env = fenced_env(shim, {})
+        self.assertEqual(env["PATH"], f"{shim}{os.pathsep}{os.defpath}")
 
     def test_a_host_with_everything_skips_nothing(self) -> None:
         self.assertEqual(
@@ -317,7 +322,7 @@ class RunSetupTest(unittest.TestCase):
             (
                 "macOS, not 'linux'",
                 "geckodriver on PATH",
-                "Firefox, installed as /Applications/Firefox.app",
+                f"Firefox, installed as {Path('/Applications/Firefox.app')}",
                 "/usr/bin/sandbox-exec",
             ),
         )

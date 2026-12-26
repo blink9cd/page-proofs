@@ -188,6 +188,16 @@ class HostileReportTests(unittest.TestCase):
         self.assertEqual(len(section.splitlines()), 1)
         self.assertNotIn("[x](", section)
 
+    def test_an_unmeasured_late_shift_reason_keeps_its_five_cells_and_escapes_markup(
+        self,
+    ) -> None:
+        unmeasured = pass_shift.LateShift(pass_shift.NOT_MEASURED, reason=_HOSTILE)
+        text = _markdown([_result(late_shift=unmeasured)])
+        section = text.partition("## Late-script layout shifts")[2]
+        (row,) = [ln for ln in section.splitlines() if ln.startswith("| chromium |")]
+        self.assertEqual(len(_CELL_BOUNDARY.findall(row)), 6)
+        self.assertIsNone(_BARE_MARKUP.search(row))
+
     def test_a_redirect_destination_is_a_span_that_closes_at_its_own_fence(
         self,
     ) -> None:

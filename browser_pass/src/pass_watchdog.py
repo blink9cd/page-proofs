@@ -36,13 +36,40 @@ class Bounder(Protocol):
 
 
 def abandon(what: str) -> None:
-    """Report the overrun step and end the process at once with `EXIT_ABANDONED`."""
-    # Covered by a child-process test: in-process, os._exit would end the test run itself.
-    sys.stderr.write(  # pragma: no cover - runs only in the child process
-        f"browser_pass: {what} did not finish in time; abandoning the run\n"
-    )
-    sys.stderr.flush()  # pragma: no cover - runs only in the child process
-    os._exit(EXIT_ABANDONED)  # pragma: no cover - runs only in the child process
+    """Report the overrun step and end the process at once with `EXIT_ABANDONED`.
+
+    The report is best effort; the exit happens even when stderr cannot take it.
+    """
+    try:
+        sys.stderr.write(
+            f"browser_pass: {what} did not finish in time; abandoning the run\n"
+        )
+        # os._exit skips the interpreter's shutdown, its flush of buffered streams
+        # included, so the message is flushed here or it could die with the process.
+        sys.stderr.flush()
+    finally:
+        # Unconditional, because the exit is the point: a stderr that is closed, a broken
+        # pipe or None raises above, and an error escaping here would end only the watch
+        # thread, silently, leaving the call it watches hung for good.
+        os._exit(EXIT_ABANDONED)
+
+
+def check_bound(seconds: float) -> None:
+    """Refuse a bound the watch thread could not wait out, before any step runs.
+
+    Zero, a negative number, a bool, and NaN are refused; a bound past `threading.TIMEOUT_MAX`
+    (infinity included) raises inside the watch thread's first wait, which would kill the
+    thread silently and leave the step unbounded.
+
+    Raises:
+        ValueError: `seconds` is a bool, or not more than 0 and at most
+            `threading.TIMEOUT_MAX`.
+    """
+    if isinstance(seconds, bool) or not 0 < seconds <= threading.TIMEOUT_MAX:
+        raise ValueError(
+            "a bound must be more than 0 and at most "
+            f"{threading.TIMEOUT_MAX} seconds, not {seconds!r}"
+        )
 
 
 class Watchdog:
@@ -54,7 +81,12 @@ class Watchdog:
 
     @contextmanager
     def bound(self, seconds: float, what: str) -> Iterator[None]:
-        """Run the block; if it is still running after `seconds`, call `on_expire(what)`."""
+        """Run the block; if it is still running after `seconds`, call `on_expire(what)`.
+
+        Raises `ValueError` on entry, before the block runs, for a bound that is not
+        positive or is longer than a lock can wait.
+        """
+        check_bound(seconds)
         finished = threading.Event()
 
         def watch() -> None:

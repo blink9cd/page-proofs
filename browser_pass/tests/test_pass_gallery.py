@@ -244,6 +244,19 @@ class PassGalleryTests(unittest.TestCase):
             close_mock.assert_called_once()
             self.assertEqual(list(fd_dir.iterdir()), [])
 
+    def test_write_gallery_escapes_lone_surrogates(self) -> None:
+        doc = _sample_document()
+        renderings = doc["renderings"]
+        assert isinstance(renderings, list)
+        first = renderings[0]
+        assert isinstance(first, dict)
+        first["faults"] = ["bad \ud800 text"]
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = Path(tmp) / "run"
+            path = pass_gallery.write_gallery(run_dir, doc)
+            written = path.read_text(encoding="utf-8")
+            self.assertIn("bad \\ud800 text", written)
+
 
 if __name__ == "__main__":
     unittest.main()

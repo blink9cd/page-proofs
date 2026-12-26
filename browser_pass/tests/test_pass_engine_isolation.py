@@ -39,7 +39,9 @@ from pass_targets import Rendering  # noqa: E402 - the tool's private src/
 _TIMEOUT = 7.0
 _BASE_URL = "http://127.0.0.1:8123"
 _CHROMIUM = Rendering("chromium", "/", 390, 844, "light", "on")
-_GUARDED = Isolation(loopback_only=True).serving(_BASE_URL)
+_GUARDED = Isolation(loopback_only=True).serving(
+    _BASE_URL, refusing_port=pass_guard.REFUSING_PORT
+)
 
 
 class _Case(unittest.TestCase):
@@ -251,7 +253,12 @@ class MatrixWiringTests(_Case):
                 isolation=isolation,
             )
         # Launched for the origin served, which the guard admits alone.
-        self.assertEqual(launched, [isolation.serving(_BASE_URL)])
+        self.assertEqual(len(launched), 1)
+        self.assertIsNotNone(launched[0].refusing_port)
+        self.assertEqual(
+            launched,
+            [isolation.serving(_BASE_URL, refusing_port=launched[0].refusing_port)],
+        )
         self.assertEqual(launched[0].served_port, 8123)
         self.assertEqual(versions, {"chromium": "153.0.1"})
         self.assertEqual(

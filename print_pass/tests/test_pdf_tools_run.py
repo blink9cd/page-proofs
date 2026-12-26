@@ -114,29 +114,11 @@ class RunToolTests(unittest.TestCase):
             spy.call_args.kwargs["memory_limit"], pdf_tools.READER_MEMORY_LIMIT
         )
 
-    def test_windows_runs_a_reader_with_no_memory_bound(self) -> None:
-        # bounded_run refuses memory_limit= on win32, which has no job-object memory cap
-        # yet, so there the reader passes none and --timeout alone bounds it, rather than
-        # every read failing. The runner is a stub: a real spawn under a stubbed platform
-        # would take Windows' path.
-        stub = mock.Mock(side_effect=OSError("stubbed"))
-        with (
-            mock.patch.object(sys, "platform", "win32"),
-            mock.patch.object(pdf_tools.bounded_run, "run_bounded", stub),
-            self.assertRaisesRegex(PopplerError, "^pdfinfo"),
-        ):
-            pdf_tools.run_tool(["pdfinfo"], timeout=_TIMEOUT)
-        self.assertIsNone(stub.call_args.kwargs["memory_limit"])
-
-    def test_the_memory_bound_is_passed_only_where_bounded_run_takes_one(self) -> None:
+    def test_the_memory_bound_is_passed_on_every_supported_platform(self) -> None:
         limit = pdf_tools.READER_MEMORY_LIMIT
-        for platform, expected in (
-            ("darwin", limit),
-            ("linux", limit),
-            ("win32", None),
-        ):
+        for platform in ("darwin", "linux", "win32"):
             with self.subTest(platform), mock.patch.object(sys, "platform", platform):
-                self.assertEqual(pdf_tools.supported_memory_limit(limit), expected)
+                self.assertEqual(pdf_tools.supported_memory_limit(limit), limit)
 
     def test_a_tool_no_fake_stands_in_for_is_never_found(self) -> None:
         # fake_bin's PATH holds its own folder alone, so no run can reach the host's poppler.
@@ -145,7 +127,7 @@ class RunToolTests(unittest.TestCase):
             with self.assertRaises(PopplerError) as caught:
                 pdf_tools.run_tool(["pdffonts"], timeout=_TIMEOUT)
         self.assertIn("could not be started", str(caught.exception))
-        self.assertEqual(environment, {"PATH": str(self.bin)})
+        self.assertEqual(environment["PATH"], str(self.bin))
 
     def test_a_missing_binary_names_the_tool(self) -> None:
         self.bin.mkdir()

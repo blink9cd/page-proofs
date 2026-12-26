@@ -67,6 +67,53 @@ def _redirecting_handler(
     return _Redirecting
 
 
+def _same_origin_redirect_handler(
+    status: int, target_path: str, body: bytes
+) -> type[http.server.BaseHTTPRequestHandler]:
+    """Redirect everything except `target_path` to `target_path`; serve `body` there."""
+
+    class _SameOriginRedirecting(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            if self.path == target_path:
+                self.send_response(http.HTTPStatus.OK)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            self.send_response(status)
+            self.send_header("Location", target_path)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, format: str, *args: object) -> None:
+            """Keep the access log off the suite's stderr."""
+
+    return _SameOriginRedirecting
+
+
+@contextlib.contextmanager
+def _same_origin_redirect_server(
+    status: int, target_path: str, body: bytes
+) -> Iterator[str]:
+    """Serve `target_path` with `body` and redirect other paths to it on the same origin."""
+    server = http.server.ThreadingHTTPServer(
+        (loopback_site.LOOPBACK_HOST, 0),
+        _same_origin_redirect_handler(status, target_path, body),
+    )
+    worker = threading.Thread(
+        target=server.serve_forever,
+        kwargs={"poll_interval": _SHUTDOWN_POLL_SECONDS},
+        daemon=True,
+    )
+    worker.start()
+    try:
+        yield f"http://{loopback_site.LOOPBACK_HOST}:{server.server_port}"
+    finally:
+        server.shutdown()
+        server.server_close()
+        worker.join(timeout=TIMEOUT)
+
+
 @contextlib.contextmanager
 def _redirect_server(status: int, location: str) -> Iterator[str]:
     """Serve every page as a `status` redirect to `location` for the block; yield its base url."""
@@ -131,14 +178,16 @@ class RedirectTests(unittest.TestCase):
                 base_url, self.expected, "/moved", timeout=TIMEOUT
             )
             self.confirm(base_url, "/moved", follow_redirects=True)
-            # Followed, every status lands on the matching bytes, so in the test below only
-            # declining a redirect can refuse the page.
-            for status in _FOLLOWED_STATUSES:
-                with (
-                    self.subTest(status=status),
-                    _redirect_server(status, f"{base_url}/moved/") as redirecting,
-                ):
-                    self.confirm(redirecting, "/moved", follow_redirects=True)
+        # Followed on the same origin, every status lands on the matching bytes, so in
+        # the test below only declining a redirect can refuse the page.
+        for status in _FOLLOWED_STATUSES:
+            with (
+                self.subTest(status=status),
+                _same_origin_redirect_server(
+                    status, "/moved/", _MOVED_BYTES
+                ) as redirecting,
+            ):
+                self.confirm(redirecting, "/moved", follow_redirects=True)
 
     def test_a_redirect_is_refused_naming_the_page_and_status_not_its_target(
         self,

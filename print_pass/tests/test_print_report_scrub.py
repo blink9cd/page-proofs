@@ -56,7 +56,7 @@ settings.register_profile(
 settings.load_profile("deterministic")
 
 #: An out dir that is not under the fixture home, spelled as the scrub would meet it.
-_OUT: Final = Path("/" + "srv" + "/" + "print-out")
+_OUT: Final = Path("/" + "srv" + "/" + "print-out").resolve()
 
 #: Where the home's last name goes no further: no word character or hyphen follows it, a
 #: dot being no part of it. Stricter than the scrub's path end, because the home past a dot
@@ -244,7 +244,7 @@ class ScrubTests(unittest.TestCase):
         self.assertEqual(_scrub(f"wrote {_OUT}."), "wrote <out>.")
 
     def test_an_out_dir_under_home_reads_as_out(self) -> None:
-        out = Path(HOME) / "print-out"
+        out = (Path(HOME) / "print-out").resolve()
         self.assertEqual(_scrub(f"{out}/a.pdf", out_dir=out), "<out>/a.pdf")
 
     def test_any_other_home_rooted_path_reads_as_home(self) -> None:

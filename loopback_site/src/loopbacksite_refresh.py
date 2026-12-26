@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit
 
-from loopbacksite_confirm import NO_REDIRECTS
+from loopbacksite_confirm import NO_REDIRECTS, read_bounded
 
 #: The only interface the server listens on.
 LOOPBACK_HOST = "127.0.0.1"
@@ -209,8 +209,12 @@ def _require_loopback(page_url: str) -> None:
     """Refuse, before any request, a URL that is not plain http to a loopback name.
 
     Raises:
-        ValueError: the scheme is not http or the host is not a loopback name.
+        ValueError: control chars present, scheme is not http, or host is not loopback.
     """
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in page_url):
+        raise ValueError(
+            f"{page_url!r} contains a control character; refusing to fetch it"
+        )
     parts = urlsplit(page_url)
     if parts.scheme != _LOOPBACK_SCHEME or parts.hostname not in LOOPBACK_HOSTS:
         raise ValueError(
@@ -241,6 +245,6 @@ def read_meta_refresh(page_url: str, *, timeout: float) -> MetaRefresh | None:
     """
     _require_loopback(page_url)
     with NO_REDIRECTS.open(page_url, timeout=timeout) as reply:
-        body: bytes = reply.read()
+        body = read_bounded(reply)
         charset = reply.headers.get_content_charset()
     return parse_meta_refresh(_decode(body, charset), page_url)

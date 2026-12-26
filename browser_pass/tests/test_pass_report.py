@@ -243,6 +243,15 @@ class DocumentTests(unittest.TestCase):
         pass_report.write_report(run_dir, document, "# report\n")
         self.assertEqual(victim.read_text(encoding="utf-8"), "keep")
 
+    def test_write_report_escapes_lone_surrogates_in_markdown(self) -> None:
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        run_dir = Path(scratch.name) / "run"
+        document = pass_report.report_document([_result()], [], _FACTS)
+        pass_report.write_report(run_dir, document, "# report \ud800\n")
+        written = (run_dir / pass_report.MARKDOWN_NAME).read_text(encoding="utf-8")
+        self.assertEqual(written, "# report \\ud800\n")
+
 
 class MarkdownTests(unittest.TestCase):
     """The page a person reads: verdict first, then only the sections with something in them."""

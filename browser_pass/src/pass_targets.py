@@ -35,7 +35,7 @@ from typing import Final
 from urllib.parse import unquote
 
 from pass_forced_colors import NO_FORCED_COLORS, forced_colors_suffix
-from pass_url import base_url_problem
+from pass_url import base_url_problem, normalize_base_url
 from pass_zoom import PLAIN_ZOOM, zoom_suffix
 
 #: The engines a run can drive, in the order a full run drives them. The first one named on a
@@ -368,7 +368,7 @@ def _pixels(value: object, where: str) -> int:
 
 
 def _parse_base_url(value: object) -> str | None:
-    """An optional http(s) url, kept without a trailing slash so a page path joins it cleanly."""
+    """An optional http(s) url: scheme/netloc lowercased, trailing slashes stripped."""
     if value is None:
         return None
     if not isinstance(value, str):
@@ -376,7 +376,7 @@ def _parse_base_url(value: object) -> str | None:
     problem = base_url_problem(value)
     if problem is not None:
         raise TargetsError(problem)
-    return value.rstrip("/")
+    return normalize_base_url(value)
 
 
 def _parse_not_found(value: object) -> str | None:

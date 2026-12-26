@@ -306,7 +306,12 @@ class DeadPortTests(unittest.TestCase):
             rival.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             with self.assertRaises(OSError) as raised:
                 rival.bind((_LOOPBACK, port))
-            self.assertEqual(raised.exception.errno, errno.EADDRINUSE)
+            expected = (
+                (errno.EADDRINUSE, errno.EACCES)
+                if sys.platform == "win32"
+                else (errno.EADDRINUSE,)
+            )
+            self.assertIn(raised.exception.errno, expected)
 
     def test_leaving_the_block_ends_its_thread_and_frees_the_port(self) -> None:
         before = set(threading.enumerate())

@@ -13,6 +13,8 @@ the disk or the network.
 from __future__ import annotations
 
 import argparse
+import math
+import threading
 import unicodedata
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
@@ -39,6 +41,37 @@ def run_count(text: str) -> int:
             f"{count} is below {MIN_RUNS}: a median of fewer runs is not evidence here"
         )
     return count
+
+
+def check_bound(seconds: float) -> None:
+    """Refuse a bound that is a bool, non-positive, non-finite, or above `threading.TIMEOUT_MAX`.
+
+    Raises:
+        ValueError: `seconds` is a bool, or not more than 0 and at most `threading.TIMEOUT_MAX`.
+    """
+    if isinstance(seconds, bool) or not 0 < seconds <= threading.TIMEOUT_MAX:
+        raise ValueError(
+            "a bound must be more than 0 and at most "
+            f"{threading.TIMEOUT_MAX} seconds, not {seconds!r}"
+        )
+
+
+def timeout_seconds(text: str) -> float:
+    """Parse `--timeout`: a positive finite number of seconds within `threading.TIMEOUT_MAX`."""
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"{text!r} is not a number of seconds"
+        ) from None
+    try:
+        check_bound(value)
+    except ValueError:
+        limit = math.floor(threading.TIMEOUT_MAX)
+        raise argparse.ArgumentTypeError(
+            f"--timeout must be more than 0 and at most {limit} seconds"
+        ) from None
+    return value
 
 
 def _holds_whitespace_or_control(text: str) -> bool:
@@ -86,6 +119,8 @@ def _base_url_problem(text: str) -> str | None:
     # so a host typed with one would be measured as another host.
     if _holds_whitespace_or_control(text):
         return "the url holds whitespace or a control character"
+    if "\\" in text:
+        return "the url cannot hold a backslash"
     try:
         parts = urlsplit(text)
     except ValueError:
@@ -102,8 +137,10 @@ def _base_url_problem(text: str) -> str | None:
         return host_problem
     try:
         # Read only for the ValueError a malformed or out-of-range port raises.
-        _ = parts.port
+        port = parts.port
     except ValueError:
+        return "the url's port is not a number in range"
+    if port == 0:
         return "the url's port is not a number in range"
     # Tested on the text, not the parts: a bare "?" or "#" leaves both parts empty.
     if "?" in text:

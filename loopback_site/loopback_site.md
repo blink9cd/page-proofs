@@ -125,6 +125,9 @@ refused loudly. On macOS a listener on the wildcard address does not stop a loop
 same port, which then answers every loopback request: the url line still names the tree that
 answers.
 
+A port whose last server has stopped is free at once on POSIX, even while its old connections are
+still closing, so a site can be stopped and served again on the same origin.
+
 Once every page is confirmed it prints exactly one line, flushed, then serves until `SIGINT` or
 `SIGTERM`:
 
@@ -249,9 +252,10 @@ insert.
 ## Tests
 
 `test_loopback_site.py` runs bare. It is the aggregator for the grouped suites under `tests/`,
-split between the library, the CLI, the not-found page, the meta-refresh reader and the proxy
-check, and it floors each file's test count. Every server a test starts binds loopback on an
-OS-picked port over a scratch tree the test writes, so nothing reaches the network.
+split between the library, the CLI, the not-found page, redirects, the meta-refresh reader,
+the proxy check, and security hardening, and it floors each file's test count. Every server a
+test starts binds loopback on an OS-picked port over a scratch tree the test writes, so nothing
+reaches the network.
 
 - The `Host` check is exercised with `http.client`, which sends exactly the `Host` header a test
   names, or none.
@@ -284,7 +288,7 @@ OS-picked port over a scratch tree the test writes, so nothing reaches the netwo
   deterministic twin binds the call the loop received against the stdlib signature and checks the
   interval it was handed.
 - Client hang-ups are tested twice. A patched body write raises each hang-up, then each of two
-  other failures, `ConnectionAbortedError` among them: stderr must stay empty for the first and
+  other failures, `ConnectionRefusedError` among them: stderr must stay empty for the first and
   carry the traceback for the second. A real one, on POSIX, resets the connection with an RST while
   the server is writing a sparse body larger than the socket buffers. That test records what the
   request raised, so it cannot pass on a reset that never reached the server.
@@ -298,6 +302,9 @@ OS-picked port over a scratch tree the test writes, so nothing reaches the netwo
   `SimpleHTTPRequestHandler` serves the same tree beside it, and a miss and a directory listing
   must match it in status, `Content-Type` and body. So
   the pin holds whatever the standard library's page says, and fails the moment the two differ.
+  Note: dot-prefixed path segments (such as `/.env` or `/.git/config`) are answered `404` except
+  for `/.well-known/`; without `--not-found`, directories without an `index.html` keep the
+  default listing, so pass `--not-found` when serving trees that must not expose listings.
 - The signal test sets each disposition to ignored before installing the handlers and asserts it
   changed. That assertion, not a stop-timing bar, is what catches a missing handler.
 - Three live tests launch the real CLI under the suite's own interpreter, on POSIX only. Two stop it

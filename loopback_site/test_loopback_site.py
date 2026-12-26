@@ -35,6 +35,8 @@ sys.path.insert(0, str(_HERE))
 # itself and pass for an empty suite, which is the defect this guard exists to catch.
 _MIN_TESTS_BY_FILE: dict[str, int] = {
     "test_cli.py": 21,
+    "test_cut_short.py": 3,
+    "test_hardening.py": 15,
     "test_not_found.py": 28,
     "test_proxy.py": 1,
     "test_redirects.py": 7,

@@ -56,10 +56,12 @@ class ImportTest(unittest.TestCase):
 
     def test_the_shared_fixtures_import_before_any_tool_module(self) -> None:
         folders = (Path(__file__).resolve().parent, _TOOL_DIR / "src", _TOOL_DIR)
+        # Keep SYSTEMROOT on Windows so Winsock / asyncio._overlapped initializes.
+        minimal_env = {k: os.environ[k] for k in ("SYSTEMROOT",) if k in os.environ}
         answer = bounded_run.run_bounded(
             [sys.executable, "-I", "-c", _IMPORT_FIXTURES_FIRST, *map(str, folders)],
             timeout=_PYTHON_TIMEOUT_SECONDS,
-            env={},
+            env=minimal_env,
         )
         self.assertEqual(answer.returncode, 0, answer.stderr)
 
