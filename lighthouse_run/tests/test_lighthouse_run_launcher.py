@@ -479,6 +479,16 @@ class DirectNodeEndToEndTests(ProjectCase):
         (empty_root / "node_modules" / ".bin").mkdir(parents=True)
         self.assertIsNone(lighthouse_run.lighthouse_binary(empty_root))
 
+    def test_resolve_argv_win32_keeps_unresolved_command_unchanged(self) -> None:
+        self.assertEqual(
+            run_launcher.resolve_argv(
+                ["missing_tool", "--version"],
+                env={"PATH": "", "PATHEXT": ".EXE;.CMD"},
+                platform="win32",
+            ),
+            ["missing_tool", "--version"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

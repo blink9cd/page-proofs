@@ -2,16 +2,42 @@
 
 Notable changes to this project, newest first.
 
+## 0.7.1 - 2026-12-26
+
+### Fixed
+
+- `proofs_setup`: shell-quoted `web_root` in missing `node_modules` hints, closed the file
+  descriptor and cleaned up staging files on `BaseException` during atomic writes, and
+  refused directory targets even when `--force` is passed.
+- `print_pass`: updated documentation for optional `--out` and Windows job-object memory
+  bounds on poppler calls.
+- `lighthouse_run`: added branch coverage for unresolved `argv[0]` on Windows in
+  `resolve_argv`.
+
 ## 0.7.0 - 2026-12-26
 
 ### Added
 
-- `proofs_setup`: `init` and `doctor` modes, plus optional auto-temp `--out` default.
+- `proofs_setup`: `init` and `doctor` modes for checking prerequisites and scaffolding
+  starter targets files.
+- `browser_pass` and `print_pass`: optional auto-temp `--out` default (`browser_pass`
+  creates a `0700` temporary folder via `mkdtemp`, and `print_pass` creates a `0700`
+  temporary folder and verifies it lies outside git work trees).
+- `bounded_run`: Windows `memory_limit=` enforcement via job objects
+  (`JOB_OBJECT_LIMIT_JOB_MEMORY`), a per-command output byte limit, and peak resident memory
+  on `CpuObserver`.
 
 ### Changed
 
-- Hardened temporary-directory permissions (`0700`), symlink checks, and standalone export
-  anchors for `browser_pass` and `print_pass`.
+- `lighthouse_run`: hardened Windows launcher resolution (`PATH`/`PATHEXT` without CWD
+  hijack), `cmd.exe` metacharacter checks, timeout bounds, and URL backslash validation.
+- `browser_pass`: validated derived rendering timeout bounds at parse and plan time,
+  hardened port-0, netloc, escaping, and surrogate-write handling, and updated standalone
+  export anchors.
+- `loopback_site`: hardened redirect handling, short-reply errors, and POSIX server restarts
+  on the same port.
+- `suite_select` and `print_pass`: cross-platform Windows portability fixes and `.cmd` test
+  shims.
 
 ## 0.6.0 - 2026-12-17
 

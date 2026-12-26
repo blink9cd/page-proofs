@@ -376,6 +376,55 @@ class ProofsSetupInitTest(unittest.TestCase):
                 proofs_setup.main(["--mode", "init", "--project", bad])
             self.assertEqual(ctx.exception.code, 2)
 
+    def test_check_node_quotes_web_root_with_spaces_or_shell_chars(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tricky = Path(tmp) / "my web's root"
+            tricky.mkdir()
+            with mock.patch("shutil.which", return_value="/usr/bin/node"):
+                missing, line = proofs_setup._check_node(tricky)
+            self.assertTrue(missing)
+            self.assertIn(f"(cd {proofs_setup.shlex.quote(str(tricky))} &&", line)
+
+    def test_atomic_write_closes_fd_and_cleans_up_on_fdopen_or_base_exception(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "targets.toml"
+            closed_fds: list[int] = []
+            real_close = os.close
+
+            def spy_close(fd: int) -> None:
+                closed_fds.append(fd)
+                real_close(fd)
+
+            with (
+                mock.patch("os.fdopen", side_effect=KeyboardInterrupt("cancel")),
+                mock.patch("os.close", side_effect=spy_close),
+                self.assertRaises(KeyboardInterrupt),
+            ):
+                proofs_setup._write_text_atomic(target, "pages = ['/']\n")
+            self.assertEqual(len(closed_fds), 1)
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+
+    def test_init_apply_refuses_directory_target_even_with_force(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            target_dir = Path(tmp) / "existing_dir"
+            target_dir.mkdir()
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                code = proofs_setup.main(
+                    [
+                        "--mode",
+                        "init",
+                        "--output",
+                        str(target_dir),
+                        "--apply",
+                        "--force",
+                    ]
+                )
+            self.assertEqual(code, 2)
+            self.assertIn("directory", stderr.getvalue())
+
 
 if __name__ == "__main__":  # pragma: no cover - test entry point
     unittest.main()

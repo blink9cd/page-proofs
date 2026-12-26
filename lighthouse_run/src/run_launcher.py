@@ -192,7 +192,7 @@ def resolve_lighthouse_js(binary: Path) -> Path | None:
         data: object = json.loads(
             (pkg_dir / "package.json").read_text(encoding="utf-8")
         )
-    except (OSError, ValueError):
+    except (OSError, ValueError):  # fmt: skip
         return None
     if not isinstance(data, dict):
         return None

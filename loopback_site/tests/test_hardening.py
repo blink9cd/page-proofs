@@ -1,11 +1,10 @@
 """Grouped suite: security and hardening checks for loopback_site.
 
-Covers symlink containment (H-LS1), dotfile blocking and .well-known allowlist (M-LS1),
-duplicate and case-insensitive Host headers (M-LS2, L-LS5), handler timeout, concurrency
-cap, and bounded reads (M-LS3), redirect origin scoping and URL validation (M-LS4, L-LS3),
-non-origin-form target rejection (M-LS5), defense-in-depth headers and not-found MIME
-derivation (L-LS1), port exclusivity on Windows alone (L-LS2), not_found_file wording (L-LS4),
-and HTTPError stream closure in _confirm_pages (L-LS6).
+Covers symlink containment, dotfile blocking and .well-known allowlist, duplicate and
+case-insensitive Host headers, handler timeout, concurrency cap, and bounded reads, redirect
+origin scoping and URL validation, non-origin-form target rejection, defense-in-depth headers
+and not-found MIME derivation, port exclusivity on Windows alone, not_found_file wording, and
+HTTPError stream closure in _confirm_pages.
 """
 
 # gate-serves: none (serves only temporary trees built at test time)
@@ -64,7 +63,7 @@ def _get_headers(
 
 
 class SymlinkContainmentTests(unittest.TestCase):
-    """H-LS1: symlinks escaping the served directory are refused everywhere."""
+    """Symlinks escaping the served directory are refused everywhere."""
 
     def setUp(self) -> None:
         self.tree = scratch_tree(self)
@@ -119,7 +118,7 @@ class SymlinkContainmentTests(unittest.TestCase):
 
 
 class DotfileAndHeadersTests(unittest.TestCase):
-    """M-LS1, M-LS2, M-LS5, L-LS1, L-LS2, L-LS5."""
+    """Dotfiles, Host headers, origin-form targets, defense headers, and port reuse."""
 
     def setUp(self) -> None:
         self.tree = scratch_tree(self)
@@ -243,7 +242,7 @@ class DotfileAndHeadersTests(unittest.TestCase):
 
 
 class ConfirmAndRefreshHardeningTests(unittest.TestCase):
-    """M-LS3, M-LS4, L-LS3, L-LS4, L-LS6."""
+    """Confirm-serves validation, timeouts, redirects, and HTTPError stream closure."""
 
     def setUp(self) -> None:
         self.tree = scratch_tree(self)

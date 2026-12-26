@@ -26,8 +26,9 @@ to print it, which is what `--engine firefox` is for (see "The Firefox engine").
 From the root of this repository. `$P` is the `python` of the virtual environment the
 README's "Install" makes, with the repository's `print` extra installed; poppler's readers are
 on `PATH`, in every mode; and a make run needs what its `--engine` runs on. "Installing what it
-runs on" below gives each install. `--out` must be a new folder outside every git work tree, so
-each example puts it in a new temp folder.
+runs on" below gives each install. `--out` is optional: when omitted, `print_pass` creates a
+private (`0700`) temporary folder outside every git work tree and prints its path; when passed
+explicitly, `--out` must be a new folder outside every git work tree.
 
 Print a served folder in the states a targets file names:
 
@@ -320,8 +321,8 @@ PDF nested past poppler's parser limit, and `pdftoppm` at 391 MiB on a color pag
 budget's 100,000,000 pixels (measured, poppler 26.11). So only a PDF built to swell poppler
 reaches it, and the run fails as a finding, `<tool> passed its 2048 MiB memory bound and was
 killed`, rather than exhaust the machine. A tree whose memory cannot be read is killed too,
-since the bound would otherwise not hold. On Windows `bounded_run` has no memory bound yet,
-so there `--timeout` alone bounds poppler.
+since the bound would otherwise not hold. On Windows, `bounded_run` enforces the same memory
+bound through a job object (`JOB_OBJECT_LIMIT_JOB_MEMORY`).
 
 The pypdf and pdfminer reads of one PDF, together, run in one child process
 (`src/pdf_read.py`): `src/pdf_read_worker.py` reads its links, its metadata and its text, in

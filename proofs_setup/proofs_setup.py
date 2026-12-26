@@ -19,6 +19,7 @@ import argparse
 import importlib.util
 import os
 import re
+import shlex
 import shutil
 import sys
 import tempfile
@@ -233,7 +234,7 @@ def _check_node(web_root: Path) -> tuple[bool, str]:
         return (
             True,
             f"[MISSING] node_modules missing under {web_root} -- "
-            f"run: (cd {web_root} && npm ci --ignore-scripts)",
+            f"run: (cd {shlex.quote(str(web_root))} && npm ci --ignore-scripts)",
         )
     return (False, f"[OK] node/npm on PATH and node_modules ready in {web_root}")
 
@@ -330,11 +331,16 @@ def _write_text_atomic(path: Path, text: str) -> None:
     )
     tmp = Path(tmp_name)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+        try:
+            handle = os.fdopen(fd, "w", encoding="utf-8", newline="\n")
+        except BaseException:
+            os.close(fd)
+            raise
+        with handle:
             handle.write(text)
         os.replace(tmp, path)
-    except OSError:
-        tmp.unlink()
+    except BaseException:
+        tmp.unlink(missing_ok=True)
         raise
 
 
@@ -352,6 +358,12 @@ def _run_init(
     if os.path.lexists(target) and not force:
         print(
             f"proofs_setup: {target} already exists; pass --force to overwrite",
+            file=sys.stderr,
+        )
+        return _EXIT_BAD_INPUT
+    if target.is_dir():
+        print(
+            f"proofs_setup: {target} is a directory; pass a file path to --output",
             file=sys.stderr,
         )
         return _EXIT_BAD_INPUT
