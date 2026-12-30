@@ -162,7 +162,10 @@ def violation_from(payload: object) -> Violation:
             f"the listener sent {type(payload).__name__}, not a violation"
         )
     missing = [key for key in _PAYLOAD_KEYS if key not in payload]
-    extra = sorted(repr(key) for key in payload if key not in _PAYLOAD_KEYS)
+    raw_extra = sorted(repr(key)[:64] for key in payload if key not in _PAYLOAD_KEYS)
+    extra = raw_extra[:8]
+    if len(raw_extra) > 8:
+        extra.append(f"... (+{len(raw_extra) - 8} more)")
     if missing or extra:
         raise CspWatchError(
             f"a violation from the listener has exactly the keys {list(_PAYLOAD_KEYS)}: "

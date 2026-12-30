@@ -81,9 +81,10 @@ site whose 404 page does something (reacts to the address it was reached at, say
 reviewed or measured locally if the local server answers a miss the same way. Name that file with
 `--not-found PATH` (library: `not_found=`), a server path such as `/404.html`:
 
-- A request with no file is answered `404`, `Content-Type: text/html; charset=utf-8`, and the
-  file's exact bytes. That covers a missing file, a missing directory, and a file asked for with a
-  trailing slash: every case where the standard library would have sent its own 404.
+- A request with no file is answered `404`, `Content-Type: text/html; charset=utf-8` for HTML
+  files (or the guessed MIME type otherwise), and the file's exact bytes. That covers a missing
+  file, a missing directory, and a file asked for with a trailing slash: every case where the
+  standard library would have sent its own 404.
 - A directory with no `index.html` gets the same answer instead of a listing, because Pages lists
   no directory.
 - A directory asked for without its trailing slash still gets the `301` that adds it, an existing

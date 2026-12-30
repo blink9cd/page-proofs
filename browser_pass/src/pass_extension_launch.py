@@ -176,10 +176,21 @@ class PersistentBrowser:
 
     def close(self) -> None:
         """Close any context still open, and remove every profile."""
+        first_error: BaseException | None = None
         for profile, count in list(self._open.items()):
             if count:
-                self._contexts[profile].close()
-        self._remove_closed()
+                try:
+                    self._contexts[profile].close()
+                except BaseException as error:
+                    if first_error is None:
+                        first_error = error
+        try:
+            self._remove_closed()
+        except BaseException as error:
+            if first_error is None:
+                first_error = error
+        if first_error is not None:
+            raise first_error
 
     def _launch_confirmed(self, options: Mapping[str, Any]) -> BrowserContext:
         """Launch in a fresh profile until the extension is confirmed, relaunching if allowed.
@@ -293,6 +304,8 @@ def _with_extension(options: dict[str, Any], extension: Extension) -> dict[str, 
     """`options` with what loads `extension`: Chromium's two arguments, or Firefox's prefs."""
     if extension.worker is not None:
         folder = extension.path
+        if "," in str(folder):
+            raise ValueError(f"unpacked extension folder {folder!r} contains a comma")
         loading = [
             f"--disable-extensions-except={folder}",
             f"--load-extension={folder}",
@@ -365,7 +378,7 @@ def addon_active(profile: Path, gecko_id: str) -> bool:
     """
     try:
         registry = json.loads((profile / _FIREFOX_REGISTRY).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return False
     addons = registry.get("addons") if isinstance(registry, dict) else None
     return any(

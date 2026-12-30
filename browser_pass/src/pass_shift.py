@@ -19,6 +19,7 @@ Entry point assumptions: pure functions over records the in-page probe returned;
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
@@ -217,8 +218,12 @@ def _optional_number(value: object, field: str) -> float | None:
 
 
 def _number(value: object, field: str) -> float:
-    """A number field; a bool is refused although Python counts it one."""
-    if isinstance(value, bool) or not isinstance(value, int | float):
+    """A finite number field; a bool, NaN, or infinity is refused."""
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int | float)
+        or not math.isfinite(value)
+    ):
         raise ProbeError(f"the probe's {field} is {value!r}, not a number")
     return float(value)
 

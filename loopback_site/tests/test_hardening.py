@@ -163,13 +163,25 @@ class DotfileAndHeadersTests(unittest.TestCase):
     def test_non_origin_form_request_target_returns_400(self) -> None:
         with loopback_site.serve_directory(self.tree) as base_url:
             port = urlsplit(base_url).port
-            for target in ("//evil.example", "/\\evil.example", "http://evil.example/"):
+            for target in (
+                "//evil.example",
+                "/\\evil.example",
+                "/%5cevil.example",
+                "/%5C.env",
+                "http://evil.example/",
+            ):
                 with self.subTest(target=target):
                     req = (
                         f"GET {target} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\n\r\n"
                     ).encode("ascii")
                     reply = _raw_http(base_url, req)
                     self.assertTrue(reply.startswith(b"HTTP/1.0 400 "), reply[:64])
+
+    def test_has_blocked_dotfile_normalizes_backslashes(self) -> None:
+        import loopbacksite_server
+
+        self.assertTrue(loopbacksite_server._has_blocked_dotfile("/foo\\.env"))
+        self.assertTrue(loopbacksite_server._has_blocked_dotfile("/%5c.git/config"))
 
     def test_defense_in_depth_headers_and_not_found_mime(self) -> None:
         (self.tree / "404.txt").write_bytes(b"not here\n")

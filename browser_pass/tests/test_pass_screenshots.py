@@ -80,7 +80,7 @@ _DOCUMENT: dict[str, object] = {
         "/a/b/",
         "/A/b/",
         "/a%2Fb/",
-        "/a b/",
+        "/a%20b/",
     ],
     "viewport": [
         {"width": 390, "height": 844, "rotates": True},
@@ -474,6 +474,16 @@ class RunTests(unittest.TestCase):
                 "`screenshots/` beside this report"
             ],
         )
+
+    def test_write_whole_closes_fd_and_cleans_up_on_fdopen_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            with (
+                mock.patch("os.fdopen", side_effect=KeyboardInterrupt("cancel")),
+                self.assertRaises(KeyboardInterrupt),
+            ):
+                pass_screenshots._write_whole(folder, "shot.png", b"png")
+            self.assertEqual(list(folder.iterdir()), [])
 
 
 if __name__ == "__main__":

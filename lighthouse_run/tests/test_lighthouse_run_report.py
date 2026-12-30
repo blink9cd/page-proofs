@@ -4,17 +4,21 @@ from __future__ import annotations
 
 import copy
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 _TOOL_DIR = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_TOOL_DIR / "src"))
+sys.path.insert(0, str(_TOOL_DIR))
 
-import lighthouse_report  # noqa: E402 - the tool's private src/, via the insert above
+import lighthouse_run  # noqa: E402, F401 - bootstraps shared utilities and src/ onto sys.path
+import lighthouse_report  # noqa: E402 - the tool's private src/, via lighthouse_run above
+import run_summary  # noqa: E402 - the tool's private src/, via lighthouse_run above
 from _lighthouse_run_fixtures import (  # noqa: E402 - beside this module, via the loader's top_level_dir
     FONT_BYTES_BEFORE_FCP,
     NETWORK_START_TS,
@@ -233,6 +237,16 @@ class PropertyTests(unittest.TestCase):
         ]
         expected = sum(size for size, end, is_font in rows if is_font and end <= 60)
         self.assertEqual(_metrics(requests=requests).font_bytes_before_fcp, expected)
+
+    def test_write_atomic_text_closes_fd_and_cleans_up_on_fdopen_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "summary.json"
+            with (
+                mock.patch("os.fdopen", side_effect=KeyboardInterrupt("cancel")),
+                self.assertRaises(KeyboardInterrupt),
+            ):
+                run_summary.write_atomic_text(target, "{}\n")
+            self.assertEqual(list(Path(tmp).iterdir()), [])
 
 
 if __name__ == "__main__":

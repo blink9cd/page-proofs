@@ -456,7 +456,8 @@ def _run_pdftoppm(arguments: list[str], timeout: float) -> None:
             f"{PDFTOPPM}'s memory could not be watched, so it was killed"
         ) from error
     except OSError as error:
-        raise RasterError(f"{PDFTOPPM} could not be started: {error}") from error
+        detail = error.strerror or type(error).__name__
+        raise RasterError(f"{PDFTOPPM} could not be started: {detail}") from error
     if completed.returncode != 0:
         raise RasterError(
             f"{PDFTOPPM} exited {completed.returncode}: {_last_line(completed.stderr)}"

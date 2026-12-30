@@ -94,7 +94,12 @@ class LaunchTests(unittest.TestCase):
             str(pdf_read.WORKER_FOLDER),
             str(pdf.absolute()),
         ]
-        run.assert_called_once_with(argv, timeout=7.0, env=pdf_read.worker_env())
+        expected_limit = (
+            pdf_read.MEMORY_BUDGET_BYTES if sys.platform == "win32" else None
+        )
+        run.assert_called_once_with(
+            argv, timeout=7.0, env=pdf_read.worker_env(), memory_limit=expected_limit
+        )
 
     def test_the_launch_enters_through_the_budgeted_entry(self) -> None:
         self.assertIn("from pdf_read_worker import serve", pdf_read._LAUNCH)

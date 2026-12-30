@@ -75,9 +75,8 @@ from loopbacksite_server import (  # noqa: E402 - import follows the sys.path bo
     _LoopbackOnlyHandler,
 )
 
-#: The Content-Type a not-found file is answered with, whatever its name. The file is a site's
-#: HTML 404 page, written in UTF-8, so the header names both rather than leaving the charset to
-#: sniffing.
+#: The Content-Type an HTML not-found file is answered with, naming UTF-8 explicitly rather than
+#: leaving the charset to sniffing. Non-HTML not-found files use the guessed MIME type instead.
 NOT_FOUND_CONTENT_TYPE = "text/html; charset=utf-8"
 
 #: Port 0 asks the operating system for any free port; the highest a TCP port can be.

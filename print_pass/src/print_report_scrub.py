@@ -101,8 +101,12 @@ def scrub(text: str, *, out_dir: Path, identity: Identity) -> str:
 
 def _scrub_passes(out_dir: Path, identity: Identity) -> list[_Pass]:
     """What `scrub` replaces, in the order it replaces it, each with the token it writes."""
+    abs_out = out_dir.absolute()
+    res_out = out_dir.resolve()
     forms = sorted(
-        {str(out_dir.absolute()), str(out_dir.resolve())}, key=len, reverse=True
+        {str(abs_out), str(res_out), abs_out.as_posix(), res_out.as_posix()},
+        key=len,
+        reverse=True,
     )
     passes = [
         (re.compile(re.escape(form) + _PATH_END), OUT_TOKEN)

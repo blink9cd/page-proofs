@@ -282,22 +282,24 @@ def missing_pages(targets: Targets, has_file: Callable[[str], bool]) -> frozense
     return frozenset(page for page in served_pages(targets) if not has_file(page))
 
 
-def _has_dot_segment(page: str) -> bool:
-    """Whether `page`'s server path holds a `.` or `..` segment.
+def _has_control(text: str) -> bool:
+    """Whether `text` holds any ASCII/Latin-1 control character."""
+    return any(ord(ch) < 0x20 or 0x7F <= ord(ch) <= 0x9F for ch in text)
 
-    No page needs one, and a `..` can name a file outside the served folder, which is checked
-    for and read before anything renders: so every server path the targets file names is
-    refused with one. A dot inside a segment (`/a.html`, `/.well-known/`) is no segment of its
-    own, and a query or fragment is not part of the server path. A backslash separates segments
-    too, and the path is percent-decoded first so `/a/%2e%2e/b` is refused as well.
-    """
-    path = unquote(server_path(page))
-    return not {".", ".."}.isdisjoint(path.replace("\\", "/").split("/"))
+
+def _check_server_path(path: str, prefix: str) -> None:
+    """Refuse whitespace, control characters, or `.`/`..` segments in a server path."""
+    if any(ch.isspace() or ord(ch) < 0x20 or 0x7F <= ord(ch) <= 0x9F for ch in path):
+        raise TargetsError(
+            f"{prefix}: server paths cannot contain whitespace or control characters"
+        )
+    decoded = unquote(server_path(path))
+    if not {".", ".."}.isdisjoint(decoded.replace("\\", "/").split("/")):
+        raise TargetsError(f"{prefix}: {_DOT_SEGMENT}")
 
 
 #: Prefixes that browsers read as scheme-relative network paths rather than root paths.
 _NETWORK_PATH_PREFIXES: Final = ("//", "/\\")
-
 
 #: How every refusal of a dot segment ends.
 _DOT_SEGMENT: Final = (
@@ -319,8 +321,7 @@ def _parse_pages(value: object) -> tuple[str, ...]:
             raise TargetsError(f"pages holds {page!r}, which is not a server path")
         if not page.startswith("/"):
             raise TargetsError(f"pages holds {page!r}: start it with /")
-        if _has_dot_segment(page):
-            raise TargetsError(f"pages holds {page!r}: {_DOT_SEGMENT}")
+        _check_server_path(page, f"pages holds {page!r}")
         if page.startswith(_NETWORK_PATH_PREFIXES):
             raise TargetsError(f"pages holds {page!r}: start it with a single /")
     return tuple(dict.fromkeys(value))
@@ -380,13 +381,7 @@ def _parse_base_url(value: object) -> str | None:
 
 
 def _parse_not_found(value: object) -> str | None:
-    """An optional server path, such as `/404.html`, with exactly one leading slash.
-
-    That is the shape the key is specified with: a path from the served tree's root, which only
-    the server ever reads. A second slash would name the same file, since the server strips every
-    leading one, so it is refused as a misspelling rather than kept as an alias. Whether a file
-    answers to it is the server's to check, before it starts.
-    """
+    """An optional server path, such as `/404.html`, with exactly one leading slash."""
     if value is None:
         return None
     if (
@@ -397,8 +392,7 @@ def _parse_not_found(value: object) -> str | None:
         raise TargetsError(
             "not_found must be a server path with one leading /, such as /404.html"
         )
-    if _has_dot_segment(value):
-        raise TargetsError(f"not_found {value!r}: {_DOT_SEGMENT}")
+    _check_server_path(value, f"not_found {value!r}")
     return value
 
 
@@ -436,8 +430,7 @@ def _parse_state(number: int, table: object) -> State:
         or page.startswith(_NETWORK_PATH_PREFIXES)
     ):
         raise TargetsError(f"{where} page must be a server path: start it with /")
-    if _has_dot_segment(page):
-        raise TargetsError(f"{where} page {page!r}: {_DOT_SEGMENT}")
+    _check_server_path(page, f"{where} page {page!r}")
     return State(
         name=name,
         page=page,
@@ -481,6 +474,8 @@ def _parse_action(item: object, where: str) -> Action:
         return Action(kind, None, _wait_ms(argument, where))
     if not isinstance(argument, str) or not argument:
         raise TargetsError(f"{where} {kind} must be a non-empty selector")
+    if _has_control(argument):
+        raise TargetsError(f"{where} {kind} selector cannot contain control characters")
     return Action(kind, argument, None)
 
 

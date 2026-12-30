@@ -265,7 +265,7 @@ def _not_made(error: OSError, root: Path | None = None) -> EngineError:
     since a bare one's text can be empty.
     """
     where = "" if root is None else f" {root}"
-    reason = f"{type(error).__name__}: {first_line(error)}"
+    reason = f"{type(error).__name__}: {first_line(str(error))}"
     return EngineError(f"the scratch folder{where} was not made: {reason}")
 
 
@@ -302,7 +302,7 @@ def _drive(
     if isinstance(held, IsolationBreach):
         warn(f"geckodriver could not be stopped: {first_line(failed)}")
         raise held
-    said = first_line(held) or type(held).__name__  # an interrupt's text is empty
+    said = first_line(str(held)) or type(held).__name__  # an interrupt's text is empty
     raise EngineError(f"{said}; {NOT_STOPPED}: {first_line(failed)}") from held
 
 

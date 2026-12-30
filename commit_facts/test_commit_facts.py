@@ -163,6 +163,18 @@ class RepositoryTests(_ScratchCase):
         outside.mkdir()
         self.assertEqual(self.read(outside), commit_facts.UNKNOWN)
 
+    def test_inherited_git_env_vars_are_stripped_from_git_calls(self) -> None:
+        with mock.patch.dict(
+            os.environ,
+            {
+                "GIT_DIR": str(self.root / "bogus-git-dir"),
+                "GIT_WORK_TREE": str(self.root),
+            },
+        ):
+            facts = self.read(self.src)
+        self.assertEqual(facts.sha, self.git("rev-parse", "HEAD"))
+        self.assertIs(facts.dirty, False)
+
 
 class UnknownTests(_ScratchCase):
     """Git absent, or present and failing: never a clean tree, and a reason when it failed."""

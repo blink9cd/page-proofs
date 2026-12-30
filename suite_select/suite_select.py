@@ -31,12 +31,18 @@ the caller, so the module reads no global state.
 from __future__ import annotations
 
 import ast
+import os
 import re
 import stat
+import sys
 import unittest
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Final
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "atomic_write"))
+
+import atomic_write  # noqa: E402 - import follows the sys.path bootstrap above
 
 #: The module-level constant an aggregator sets to True to opt in to the per-file split.
 SPLIT_MARKER: Final = "SPLIT_SUITE_BY_FILE"
@@ -135,12 +141,20 @@ def selection(environ: Mapping[str, str]) -> str | None:
     raise ValueError(msg)
 
 
+def _is_link_like(info: os.stat_result) -> bool:
+    """True when *info* (from ``lstat``) is a symlink or Windows reparse point."""
+    return atomic_write.is_link_like(
+        info.st_mode, getattr(info, "st_file_attributes", 0)
+    )
+
+
 def _has_plain_init(directory: Path) -> bool:
-    """True when *directory* holds a regular (non-symlink) ``__init__.py``."""
+    """True when *directory* holds a non-link regular ``__init__.py``."""
     try:
-        return stat.S_ISREG((directory / _PACKAGE_INIT).lstat().st_mode)
+        info = (directory / _PACKAGE_INIT).lstat()
     except FileNotFoundError:
         return False
+    return not _is_link_like(info) and stat.S_ISREG(info.st_mode)
 
 
 def package_subdirs(suite_dir: Path) -> list[str]:
@@ -149,14 +163,19 @@ def package_subdirs(suite_dir: Path) -> list[str]:
     Discovery recurses into a subdirectory holding an ``__init__.py``, but
     :func:`task_selections` names only top-level files, so a test file inside one would run in
     no split task. A caller splitting the suite refuses when this is non-empty. A plain data
-    directory (no ``__init__.py``) is not listed: discovery does not enter it. Symlinks
-    (either the subdirectory or its ``__init__.py``) are ignored via ``lstat``.
+    directory (no ``__init__.py``) is not listed: discovery does not enter it. Symlinks and
+    Windows junctions (either the subdirectory or its ``__init__.py``) are ignored via ``lstat``.
     """
-    return sorted(
-        entry.name
-        for entry in suite_dir.iterdir()
-        if stat.S_ISDIR(entry.lstat().st_mode) and _has_plain_init(entry)
-    )
+    found: list[str] = []
+    for entry in suite_dir.iterdir():
+        info = entry.lstat()
+        if (
+            not _is_link_like(info)
+            and stat.S_ISDIR(info.st_mode)
+            and _has_plain_init(entry)
+        ):
+            found.append(entry.name)
+    return sorted(found)
 
 
 def fold_selected(
@@ -199,11 +218,11 @@ def fold_selected(
     # case-insensitive filesystem that finds ``test_PA.py`` for a ``test_pa.py``, and
     # discovery's case-sensitive pattern then loads nothing: a green run of zero tests.
     # Use ``lstat`` + ``S_ISREG`` so symlinked test files outside ``suite_dir`` are refused.
-    plain_files = {
-        entry.name
-        for entry in suite_dir.iterdir()
-        if stat.S_ISREG(entry.lstat().st_mode)
-    }
+    plain_files: set[str] = set()
+    for entry in suite_dir.iterdir():
+        info = entry.lstat()
+        if not _is_link_like(info) and stat.S_ISREG(info.st_mode):
+            plain_files.add(entry.name)
     if chosen not in plain_files:
         msg = f"{SELECT_ENV}={chosen!r} names no file in {suite_dir!r}"
         raise ValueError(msg)

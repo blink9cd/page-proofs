@@ -109,6 +109,7 @@ python print_pass/test_print_pass.py
 python proofs_setup/test_proofs_setup.py
 python csp_watch/test_csp_watch.py
 python suite_select/test_suite_select.py
+python atomic_write/test_atomic_write.py
 python bounded_run/test_bounded_run.py
 python commit_facts/test_commit_facts.py
 python gecko_home/test_gecko_home.py

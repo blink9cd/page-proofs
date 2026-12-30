@@ -173,7 +173,7 @@ def _origin(parts: SplitResult | None) -> str | None:
     """The `scheme://host[:port]` of a split url, or None when it names no host."""
     if parts is None or not parts.scheme or not parts.netloc:
         return None
-    return f"{parts.scheme}://{parts.netloc}"
+    return f"{parts.scheme}://{parts.netloc.lower()}"
 
 
 def _page_origin(report: object) -> str | None:
@@ -304,6 +304,8 @@ def _cache(audit: object, origin: str | None) -> Cache:
         total += wasted
         if origin is not None and _origin(_split(_at(row, "url"))) == origin:
             first_party += wasted
+    if not math.isfinite(total) or not math.isfinite(first_party):
+        return unknown
     return {
         "wasted_bytes": total,
         "first_party_wasted_bytes": None if origin is None else first_party,

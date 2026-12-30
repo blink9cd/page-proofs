@@ -92,8 +92,14 @@ def server_path(destination: str, base_url: str) -> str | None:
 
     The fragment is dropped: it names a place in the page the server answers, not a page.
     """
-    parts, origin = urlsplit(destination), urlsplit(base_url)
-    if (parts.scheme, parts.netloc) != (origin.scheme, origin.netloc):
+    try:
+        parts, origin = urlsplit(destination), urlsplit(base_url)
+    except ValueError:
+        return None
+    if (parts.scheme.lower(), parts.netloc.lower()) != (
+        origin.scheme.lower(),
+        origin.netloc.lower(),
+    ):
         return None
     return urlunsplit(("", "", parts.path or _ROOT, parts.query, ""))
 

@@ -149,6 +149,11 @@ class FileAndTargetRefusalTests(_Refusals):
                         {"target": [{"name": "t", "page": page}]}
                     )
 
+    def test_a_page_with_whitespace_or_control_is_refused(self) -> None:
+        for page in ("/a b", "/a\nb", "/a\x00b", "/a\x7fb", "/a\x85b"):
+            with self.subTest(page=page):
+                self.refused({"target": [{"name": "t", "page": page}]}, f"{_T0}.page")
+
     def test_storage_reads_must_be_an_array_of_non_empty_strings(self) -> None:
         self.refused(doc(storage_reads="mode"), f"{_T0}.storage_reads")
         self.refused(doc(storage_reads=["mode", ""]), f"{_T0}.storage_reads[1]")

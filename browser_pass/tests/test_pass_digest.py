@@ -71,8 +71,12 @@ class ParseDigestTests(unittest.TestCase):
             [["body>p:1", 1, 0, 0]],
             [[3, 1, 0, 0, 0, 0, 16]],
             [["p", 2, 0, 0, 0, 0, 16]],
+            [["p", True, 0, 0, 0, 0, 16]],
+            [["p", False, 0, 0, 0, 0, 16]],
             [["p", 1.0, 0, 0, 0, 0, 16]],
             [["p", 1, 0, 0, 0, 0, "16px"]],
+            [["p", 1, float("nan"), 0, 0, 0, 16]],
+            [["p", 1, 0, float("inf"), 0, 0, 16]],
         )
         for raw in cases:
             with self.subTest(raw=raw), self.assertRaisesRegex(ProbeError, "digest"):

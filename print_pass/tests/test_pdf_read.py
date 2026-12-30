@@ -344,6 +344,50 @@ class ReplyTests(unittest.TestCase):
         for reader in ("links", "metadata", "text"):
             self.assert_failed(getattr(content, reader), _failed(reader, reason))
 
+    def test_memory_limit_exceeded_keeps_completed_lines_and_fails_rest(self) -> None:
+        recovered = _line("links", "result", [_LINK_JSON]) + '{"reader": "metadata'
+
+        def run(pdf: Path, timeout: float) -> subprocess.CompletedProcess[str]:
+            raise pdf_read.bounded_run.MemoryLimitExceeded(
+                [str(pdf)],
+                pdf_read.MEMORY_BUDGET_BYTES,
+                pdf_read.MEMORY_BUDGET_BYTES + 1,
+                recovered,
+            )
+
+        content = pdf_read.read_content(_PDF, timeout=2, run=run)
+        self.assertEqual(content.links, (_LINK,))
+        reason = "its reader passed its 2 GiB memory budget and was killed"
+        self.assert_failed(content.metadata, _failed("metadata", reason))
+        self.assert_failed(content.text, _failed("text", reason))
+
+    def test_memory_watch_failed_keeps_completed_lines_and_fails_rest(self) -> None:
+        recovered = _line("links", "result", [_LINK_JSON])
+
+        def run(pdf: Path, timeout: float) -> subprocess.CompletedProcess[str]:
+            raise pdf_read.bounded_run.MemoryWatchFailed(
+                [str(pdf)], pdf_read.MEMORY_BUDGET_BYTES, recovered
+            )
+
+        content = pdf_read.read_content(_PDF, timeout=2, run=run)
+        self.assertEqual(content.links, (_LINK,))
+        reason = "its reader's memory could not be watched, so it was killed"
+        self.assert_failed(content.metadata, _failed("metadata", reason))
+        self.assert_failed(content.text, _failed("text", reason))
+
+    def test_run_worker_passes_memory_limit_on_windows_only(self) -> None:
+        for platform, expected in (
+            ("win32", pdf_read.MEMORY_BUDGET_BYTES),
+            ("linux", None),
+        ):
+            with (
+                self.subTest(platform=platform),
+                mock.patch.object(pdf_read.sys, "platform", platform),
+                mock.patch.object(pdf_read.bounded_run, "run_bounded") as run_mock,
+            ):
+                pdf_read.run_worker(_PDF, 5.0)
+            self.assertEqual(run_mock.call_args.kwargs["memory_limit"], expected)
+
     def test_a_child_that_cannot_start_names_why_and_not_where(self) -> None:
         def run(pdf: Path, timeout: float) -> subprocess.CompletedProcess[str]:
             raise FileNotFoundError(

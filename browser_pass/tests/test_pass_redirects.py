@@ -307,6 +307,17 @@ class RetargetTests(unittest.TestCase):
 class ReportLineTests(unittest.TestCase):
     """The report's line naming each redirect followed."""
 
+    def test_same_origin_page_handles_malformed_urls_and_mixed_case_hosts(self) -> None:
+        self.assertIsNone(
+            pass_redirects.same_origin_page("http://[::1", "http://127.0.0.1:8000")
+        )
+        self.assertEqual(
+            pass_redirects.same_origin_page(
+                "HTTP://LOCALHOST:8000/page?a=1#top", "http://localhost:8000"
+            ),
+            "/page?a=1#top",
+        )
+
     def test_names_each_redirect_and_is_absent_without_one(self) -> None:
         followed = (Redirect("/archive/", "/archive/2026/"), Redirect("/old/", "/new/"))
         self.assertEqual(

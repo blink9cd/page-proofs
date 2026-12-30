@@ -44,7 +44,11 @@ _MODES = ("doctor", "init")
 _KINDS = ("browser", "print")
 
 _PYTHON_PACKAGES = ("playwright", "pypdf", "pdfminer")
-_PLAYWRIGHT_ENGINES = ("chromium", "firefox", "webkit")
+_PLAYWRIGHT_PATTERNS = (
+    ("chromium", "chromium_headless_shell-[0-9]*"),
+    ("firefox", "firefox-[0-9]*"),
+    ("webkit", "webkit-[0-9]*"),
+)
 _POPPLER_TOOLS = ("pdfinfo", "pdffonts", "pdfimages", "pdftoppm")
 _BROWSERS_ENV = "PLAYWRIGHT_BROWSERS_PATH"
 #: Playwright's hermetic mode: the variable's value, and where it keeps the builds inside the
@@ -107,14 +111,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--kind",
         choices=_KINDS,
-        default="browser",
-        help="For --mode init, which targets format to scaffold: browser or print.",
+        default=None,
+        help="For --mode init, which targets format to scaffold: browser or print; uses browser when omitted.",
     )
     parser.add_argument(
         "--project",
         type=_project_slug,
-        default="site",
-        help="For --mode init, project slug used in header and default filename.",
+        default=None,
+        help="For --mode init, project slug used in header and default filename; uses site when omitted.",
     )
     parser.add_argument(
         "--output",
@@ -186,10 +190,15 @@ def _check_python_packages() -> tuple[bool, str]:
     """Check Python runtime packages for browser_pass and print_pass."""
     absent = [pkg for pkg in _PYTHON_PACKAGES if importlib.util.find_spec(pkg) is None]
     if absent:
+        install_cmd = (
+            'pip install ".[browser,print]"'
+            if sys.platform == "win32"
+            else "pip install '.[browser,print]'"
+        )
         return (
             True,
             f"[MISSING] Python packages: {', '.join(absent)} -- "
-            "install with: pip install '.[browser,print]'",
+            f"install with: {install_cmd}",
         )
     return (False, f"[OK] Python packages installed: {', '.join(_PYTHON_PACKAGES)}")
 
@@ -203,12 +212,18 @@ def _check_playwright_browsers(browsers_dir: Path) -> tuple[bool, str]:
             "install with: python -m playwright install --only-shell "
             "chromium firefox webkit",
         )
-    entries = [entry.name.lower() for entry in browsers_dir.iterdir() if entry.is_dir()]
-    absent = [
-        engine
-        for engine in _PLAYWRIGHT_ENGINES
-        if not any(name.startswith(engine) for name in entries)
-    ]
+    try:
+        absent = [
+            engine
+            for engine, pattern in _PLAYWRIGHT_PATTERNS
+            if not any(entry.is_dir() for entry in browsers_dir.glob(pattern))
+        ]
+    except OSError as error:
+        detail = error.strerror or type(error).__name__
+        return (
+            True,
+            f"[MISSING] Playwright browsers folder unreadable ({browsers_dir}): {detail}",
+        )
     if absent:
         return (
             True,
@@ -223,18 +238,27 @@ def _check_node(web_root: Path) -> tuple[bool, str]:
     """Check node, npm, and web_root/node_modules."""
     missing_bins = [name for name in ("node", "npm") if shutil.which(name) is None]
     if missing_bins:
+        if sys.platform == "darwin":
+            node_hint = "brew install node"
+        elif sys.platform == "win32":
+            node_hint = "winget install OpenJS.NodeJS.LTS"
+        else:
+            node_hint = "your system package manager"
         return (
             True,
             f"[MISSING] Node toolchain: {', '.join(missing_bins)} not on PATH -- "
-            "install Node.js 22+ (e.g. brew install node), then run "
+            f"install Node.js 22+ (e.g. {node_hint}), then run "
             "`npm ci --ignore-scripts`",
         )
     node_modules = web_root / "node_modules"
     if not node_modules.is_dir():
+        if sys.platform == "win32":
+            ci_hint = f'npm --prefix "{web_root}" ci --ignore-scripts'
+        else:
+            ci_hint = f"(cd {shlex.quote(str(web_root))} && npm ci --ignore-scripts)"
         return (
             True,
-            f"[MISSING] node_modules missing under {web_root} -- "
-            f"run: (cd {shlex.quote(str(web_root))} && npm ci --ignore-scripts)",
+            f"[MISSING] node_modules missing under {web_root} -- run: {ci_hint}",
         )
     return (False, f"[OK] node/npm on PATH and node_modules ready in {web_root}")
 
@@ -243,11 +267,15 @@ def _check_poppler() -> tuple[bool, str]:
     """Check poppler CLI readers on PATH."""
     absent = [tool for tool in _POPPLER_TOOLS if shutil.which(tool) is None]
     if absent:
-        install_hint = (
-            "brew install poppler"
-            if sys.platform == "darwin"
-            else "sudo apt-get install poppler-utils"
-        )
+        if sys.platform == "darwin":
+            install_hint = "brew install poppler"
+        elif sys.platform == "win32":
+            install_hint = (
+                "winget install oschwartz10612.Poppler "
+                "(or install poppler and add its bin folder to PATH)"
+            )
+        else:
+            install_hint = "sudo apt-get install poppler-utils"
         return (
             True,
             f"[MISSING] poppler tools: {', '.join(absent)} -- "
@@ -258,6 +286,8 @@ def _check_poppler() -> tuple[bool, str]:
 
 def _check_firefox_print() -> str:
     """Check Firefox + geckodriver availability for print_pass --engine firefox."""
+    if sys.platform != "darwin":
+        return "[INFO] print_pass --engine firefox is macOS-only (skipped on this platform)"
     has_gecko = shutil.which("geckodriver") is not None
     has_firefox = shutil.which("firefox") is not None or _firefox_app_exists()
     if has_gecko and has_firefox:
@@ -297,11 +327,12 @@ def _run_doctor(browsers_arg: Path | None, web_root_arg: Path | None) -> int:
 def _render_starter(kind: str, project: str) -> str:
     """Render a starter browser_pass or print_pass targets TOML document."""
     if kind == "print":
+        slug = re.sub(r"[-_]+", "-", project.lower()).strip("-")
         return (
             f"# Starter print_pass targets for {project}.\n"
             'backgrounds = "both"\n\n'
             "[[target]]\n"
-            f'name = "{project}-home"\n'
+            f'name = "{slug}-home"\n'
             'page = "/"\n\n'
             "[[target.state]]\n"
             'name = "default"\n\n'
@@ -350,6 +381,12 @@ def _run_init(
     """Print or write a starter targets TOML file."""
     text = _render_starter(kind, project)
     if not apply:
+        if force or output is not None:
+            print(
+                "proofs_setup: --force and --output require --apply",
+                file=sys.stderr,
+            )
+            return _EXIT_BAD_INPUT
         print(text, end="")
         return _EXIT_OK
     target = (
@@ -367,7 +404,12 @@ def _run_init(
             file=sys.stderr,
         )
         return _EXIT_BAD_INPUT
-    _write_text_atomic(target, text)
+    try:
+        _write_text_atomic(target, text)
+    except OSError as error:
+        detail = error.strerror or type(error).__name__
+        print(f"proofs_setup: cannot write {target}: {detail}", file=sys.stderr)
+        return _EXIT_BAD_INPUT
     print(f"proofs_setup: wrote {target}")
     return _EXIT_OK
 
@@ -378,14 +420,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.mode == "doctor":
-        if args.apply or args.force or args.output is not None:
+        if (
+            args.apply
+            or args.force
+            or args.output is not None
+            or args.kind is not None
+            or args.project is not None
+        ):
             parser.error(
-                "--apply, --force, and --output are valid only with --mode init"
+                "--kind, --project, --apply, --force, and --output are valid only with --mode init"
             )
         return _run_doctor(args.browsers, args.web_root)
+    if args.browsers is not None or args.web_root is not None:
+        parser.error("--browsers and --web-root are valid only with --mode doctor")
     return _run_init(
-        args.kind,
-        args.project,
+        args.kind or "browser",
+        args.project or "site",
         args.output,
         apply=bool(args.apply),
         force=bool(args.force),

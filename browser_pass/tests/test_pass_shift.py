@@ -162,6 +162,8 @@ class ShiftRecordTests(unittest.TestCase):
             "not a record",
             _record(released=None),
             _record(released=True),
+            _record(released=float("nan")),
+            _record(released=float("inf")),
             _record(paints="60"),
             _record(paints=[False]),
             _record(entries={}),

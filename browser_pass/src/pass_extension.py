@@ -217,9 +217,15 @@ def read_unpacked(folder: Path) -> Extension | str:
     option = f"--chromium-extension {folder}"
     if not (folder / MANIFEST_NAME).is_file():
         return f"{option} is not a folder holding {MANIFEST_NAME}"
-
-    # Chromium loads the folder by its absolute path with every link resolved, and names it so.
-    path = folder.resolve()
+    try:
+        path = folder.resolve()
+    except OSError as error:
+        return f"{option}: {error}"
+    if "," in str(path):
+        return (
+            f"{option}: resolved path contains a comma, which Chromium's "
+            "--load-extension splits on"
+        )
 
     def read(relative: str) -> bytes | None:
         candidate = (path / relative).resolve()
@@ -233,10 +239,11 @@ def read_unpacked(folder: Path) -> Extension | str:
         worker = _worker_of(manifest)
         name, version = _name_and_version(manifest, read)
         extension_id = _unpacked_id(manifest, path)
-    except _Refused as refusal:
+    except (_Refused, OSError) as refusal:
         return f"{option}: {refusal}"
-    facts = ExtensionFacts("chromium", name, version)
-    return Extension(facts, path, worker, extension_id)
+    return Extension(
+        ExtensionFacts("chromium", name, version), path, worker, extension_id
+    )
 
 
 def _unpacked_id(manifest: dict[str, Any], path: PurePath) -> str:
@@ -306,26 +313,24 @@ def read_xpi(path: Path) -> Extension | str:
     try:
         with zipfile.ZipFile(path) as archive:
             facts = _xpi_facts(archive)
+        resolved = path.resolve()
     except zipfile.BadZipFile:
         return f"{option} is not an .xpi (a zip archive)"
-    except _Refused as refusal:
+    except (_Refused, OSError, zipfile.LargeZipFile) as refusal:
         return f"{option}: {refusal}"
-    return Extension(facts, path.resolve())
+    return Extension(facts, resolved)
 
 
 def _xpi_facts(archive: zipfile.ZipFile) -> ExtensionFacts:
-    """The facts of the add-on `archive` holds.
-
-    Raises:
-        _Refused: its manifest is missing or unreadable, or names no usable gecko id.
-    """
-    names = set(archive.namelist())
+    """The facts of the add-on `archive` holds; raises `_Refused` on missing/bad manifest."""
+    raw_names = archive.namelist()
+    names = set(raw_names)
+    if len(names) != len(raw_names):
+        raise _Refused("archive contains duplicate entries")
 
     def read(relative: str) -> bytes | None:
         if relative not in names:
             return None
-        # The declared size refuses a big entry unopened; the bounded read refuses one whose
-        # declared size understates it, so the bound never rests on the archive's word.
         too_big = _Refused(f"{relative} is larger than {MANIFEST_LIMIT_BYTES} bytes")
         if archive.getinfo(relative).file_size > MANIFEST_LIMIT_BYTES:
             raise too_big
@@ -345,26 +350,20 @@ def _xpi_facts(archive: zipfile.ZipFile) -> ExtensionFacts:
 
 
 def _bounded_bytes(path: Path) -> bytes:
-    """`path`'s bytes, refused unread past the size a manifest ever needs.
-
-    Raises:
-        _Refused: the file is larger than `MANIFEST_LIMIT_BYTES`.
-    """
-    if path.stat().st_size > MANIFEST_LIMIT_BYTES:
+    """`path`'s bytes, read bounded directly from the handle to avoid stat-then-read TOCTOU."""
+    with path.open("rb") as handle:
+        data = handle.read(MANIFEST_LIMIT_BYTES + 1)
+    if len(data) > MANIFEST_LIMIT_BYTES:
         raise _Refused(f"{path.name} is larger than {MANIFEST_LIMIT_BYTES} bytes")
-    return path.read_bytes()
+    return data
 
 
 def _manifest(read: _Reader) -> dict[str, Any]:
-    """The manifest `read` gives, as a JSON object.
-
-    Raises:
-        _Refused: it is not JSON, or not an object.
-    """
+    """The manifest `read` gives, as a JSON object; raises `_Refused` if invalid."""
     data = read(MANIFEST_NAME) or b""
     try:
         manifest = json.loads(data)
-    except ValueError as error:
+    except (ValueError, RecursionError) as error:
         raise _Refused(f"{MANIFEST_NAME} is not JSON: {error}") from error
     if not isinstance(manifest, dict):
         raise _Refused(f"{MANIFEST_NAME} is not a JSON object")
@@ -409,7 +408,7 @@ def _localized(text: str, locale: str | None, read: _Reader) -> str:
     key = text[len(_MESSAGE_PREFIX) : -len(_MESSAGE_SUFFIX)].lower()
     try:
         messages = json.loads(read(f"_locales/{locale}/messages.json") or b"{}")
-    except ValueError:
+    except (ValueError, RecursionError):
         return text
     by_key = {str(k).lower(): v for k, v in _table(messages).items()}
     return _text(_table(by_key.get(key)).get("message")) or text
@@ -444,21 +443,36 @@ def _worker_of(manifest: dict[str, Any]) -> str:
     return worker
 
 
+#: Windows reserved device stems (cannot safely name a file in a profile).
+_WINDOWS_RESERVED = frozenset(
+    {"CON", "PRN", "AUX", "NUL"}
+    | {f"COM{n}" for n in range(1, 10)}
+    | {f"LPT{n}" for n in range(1, 10)}
+)
+
+
 def _gecko_id(manifest: dict[str, Any]) -> str:
     """The add-on's gecko id, which names its file in the profile.
 
     Raises:
         _Refused: there is none, or it is not a plain file name.
     """
-    settings = _table(manifest.get("browser_specific_settings")) or _table(
-        manifest.get("applications")
-    )
-    gecko_id = _text(_table(settings.get("gecko")).get("id"))
+    gecko = _table(
+        _table(manifest.get("browser_specific_settings")).get("gecko")
+    ) or _table(_table(manifest.get("applications")).get("gecko"))
+    gecko_id = _text(gecko.get("id"))
     if gecko_id is None:
         raise _Refused(
             f"{MANIFEST_NAME} names no gecko id (browser_specific_settings.gecko.id)"
         )
-    if Path(gecko_id).name != gecko_id or gecko_id.startswith("."):
+    if (
+        Path(gecko_id).name != gecko_id
+        or gecko_id.startswith(".")
+        or any(
+            ch in "/\\:" or ord(ch) < 0x20 or 0x7F <= ord(ch) <= 0x9F for ch in gecko_id
+        )
+        or gecko_id.split(".", 1)[0].rstrip(" ").upper() in _WINDOWS_RESERVED
+    ):
         raise _Refused(f"its gecko id {gecko_id!r} is not a plain file name")
     return gecko_id
 

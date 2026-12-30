@@ -290,7 +290,7 @@ class RenderTests(unittest.TestCase):
         with (
             mock.patch.object(sys, "platform", "win32"),
             mock.patch.object(pdf_raster.bounded_run, "run_bounded", stub),
-            self.assertRaisesRegex(RasterError, "stubbed"),
+            self.assertRaisesRegex(RasterError, "OSError"),
         ):
             render_png(self.pdf, self.out, "home", dpi=DPI, timeout=_TIMEOUT)
         self.assertEqual(

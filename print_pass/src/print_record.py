@@ -138,7 +138,12 @@ def pdf_name(target: str, state: str, backgrounds: bool) -> str:
 
 def first_line(error: object) -> str:
     """The first line of an error's text: what a one-line finding can carry of it."""
-    return (str(error).splitlines() or [""])[0]
+    lines = str(error).splitlines()
+    if lines:
+        return lines[0]
+    if isinstance(error, BaseException):
+        return f"{type(error).__name__}, with no message"
+    return ""
 
 
 @contextmanager

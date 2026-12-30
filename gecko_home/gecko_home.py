@@ -241,6 +241,8 @@ def _require_real_folder(
         ) from error
     if stat.S_ISLNK(mode):
         raise refused(root, "it is a symlink, which is never followed")
+    if root.is_junction():
+        raise refused(root, "it is a junction, which is never followed")
     if not stat.S_ISDIR(mode):
         raise refused(root, "it is not a folder")
 

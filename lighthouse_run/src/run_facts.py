@@ -24,21 +24,17 @@ from pathlib import Path
 sys.path.insert(1, str(Path(__file__).resolve().parents[2] / "bounded_run"))
 
 import bounded_run
+import run_launcher
 
 #: Lighthouse's own package manifest, relative to the project root. chrome-launcher is
 #: resolved from here, so the answer holds wherever npm places that dependency.
 LIGHTHOUSE_PACKAGE_JSON = Path("node_modules") / "lighthouse" / "package.json"
 
 #: Prints the Chrome chrome-launcher would launch. Resolved through a require rooted at
-#: Lighthouse's manifest (argv[1]) rather than a bare import, which would find only a copy npm
-#: happened to hoist to the top of node_modules.
-_LOCATE_CHROME_SCRIPT = (
-    'import {createRequire} from "node:module";'
-    'import {pathToFileURL} from "node:url";'
-    'const located = createRequire(process.argv[1]).resolve("chrome-launcher");'
-    "const launcher = await import(pathToFileURL(located).href);"
-    "process.stdout.write(launcher.getChromePath());"
-)
+#: Lighthouse's manifest (argv[2]) rather than a bare import, which would find only a copy npm
+#: happened to hoist to the top of node_modules. Kept as a sibling script so argv carries no
+#: inline JavaScript with shell metacharacters to a Windows `.cmd` shim.
+_LOCATE_CHROME_SCRIPT = Path(__file__).resolve().with_name("locate_chrome.mjs")
 
 
 @dataclass(frozen=True)
@@ -66,24 +62,24 @@ def chrome_facts(root: Path, *, node: str | None, timeout: float) -> ChromeFacts
         raise FactError(
             "node is not on PATH, and locating Chrome as Lighthouse does needs it"
         )
-    located = bounded_run.run_bounded(
-        [
-            node,
-            "--input-type=module",
-            "-e",
-            _LOCATE_CHROME_SCRIPT,
-            # Absolute: node's createRequire refuses a relative filename, and `--root .` is
-            # the documented invocation.
-            str((root / LIGHTHOUSE_PACKAGE_JSON).absolute()),
-        ],
-        cwd=root,
-        timeout=timeout,
-    )
+    locate_argv = [
+        node,
+        str(_LOCATE_CHROME_SCRIPT),
+        # Absolute: node's createRequire refuses a relative filename, and `--root .` is
+        # the documented invocation.
+        str((root / LIGHTHOUSE_PACKAGE_JSON).absolute()),
+    ]
+    if unsafe := run_launcher.check_argv_safe(locate_argv):
+        raise FactError(unsafe)
+    located = bounded_run.run_bounded(locate_argv, cwd=root, timeout=timeout)
     path = located.stdout.strip()
     if located.returncode != 0 or not path:
         reason = located.stderr.strip() or "no path printed"
         raise FactError(f"chrome-launcher located no Chrome: {reason}")
-    probed = bounded_run.run_bounded([path, "--version"], timeout=timeout)
+    probe_argv = [path, "--version"]
+    if unsafe := run_launcher.check_argv_safe(probe_argv):
+        raise FactError(unsafe)
+    probed = bounded_run.run_bounded(probe_argv, timeout=timeout)
     version = probed.stdout.strip()
     if probed.returncode != 0 or not version:
         raise FactError(f"{path} --version reported no version")

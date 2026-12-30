@@ -97,6 +97,7 @@ _IMPORT_TIMEOUT_SECONDS: Final = 60.0
 # otherwise a passing run. Restated, not derived: a floor computed from discovery would compare
 # discovery against itself and pass for an empty suite.
 _MIN_TESTS_BY_FILE: dict[str, int] = {
+    "test_csp_watch_hardening.py": 1,
     "test_csp_watch_live.py": 15,
     "test_csp_watch_live_setup.py": 20,
     "test_csp_watch_bounds.py": 6,

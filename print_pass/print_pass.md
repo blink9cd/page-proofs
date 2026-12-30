@@ -3,8 +3,8 @@
 Prints a web project's pages to PDF, in every state a targets file names, through one of the
 engines `--engine` names: Playwright's pinned Chromium headless shell, installed Google
 Chrome, or installed Firefox through geckodriver's WebDriver Print. Reads any PDF with
-poppler, pypdf and pdfminer, and compares two PDFs' renders. Every run writes one
-`report.json` and exits `0`, `1` or `2`.
+poppler, pypdf and pdfminer, and compares two PDFs' renders. Every run writes
+`report.json` and `index.html`, and exits `0`, `1` or `2`.
 
 ## Why it exists
 
@@ -203,7 +203,8 @@ printed at its engine's own, unless its `page_width` sets a page width of its ow
    8. The context closes.
 4. **Reads every PDF made**, as read mode does, once every state has printed, and compares
    each state's backgrounds off and on pair.
-5. **Records** `<out>/report.json`, prints its summary, and exits with the report's code.
+5. **Records** `<out>/report.json` and `<out>/index.html`, prints its summary, and exits with
+   the report's code.
 
 Every Chromium print is US Letter, tagged, at scale 1, with no CSS page-size preference, and
 with 1 cm margins on every side unless the state's `page_width` sets its own (see "Printing
@@ -213,9 +214,9 @@ print takes its paper and default margins from Firefox's own dialog instead, as 
 engine" says. The report's `print` entry says what each engine is passed by default, read from
 what its print builder sends; each state's entry names the margin it was printed with.
 
-Under `--out`, the PDFs go to `pdfs/<target>--<state>--bg-<off|on>.pdf`, each PDF's text layer
-to `text/<stem>.txt` with a form feed between pages, and its PNG renders to
-`renders/<stem>-<page>.png`.
+Under `--out`, `report.json` and the static `index.html` gallery sit at the root, the PDFs go
+to `pdfs/<target>--<state>--bg-<off|on>.pdf`, each PDF's text layer to `text/<stem>.txt` with
+a form feed between pages, and its PNG renders to `renders/<stem>-<page>.png`.
 
 ### A page that is a meta refresh
 
@@ -339,8 +340,8 @@ refuses such a limit, so there a watchdog thread in the child reads its peak res
 every 50 ms and ends the child once that passes the same 2 GiB: each read already written keeps
 its line, and the reads left fail as past the memory budget. That bound is approximate, since a
 read can pass it by what it allocates in one 50 ms interval, and memory reserved but never
-written is not resident, so it is not counted. Windows has neither, so there `--timeout` alone
-bounds a read. A read that crashes either library, or whose line is no reply or holds more
+written is not resident, so it is not counted. On Windows, the parent enforces the same 2 GiB
+memory budget through `bounded_run`'s job object (`JOB_OBJECT_LIMIT_JOB_MEMORY`). A read that crashes either library, or whose line is no reply or holds more
 than `MAX_REPLY_CHARS` characters, is a finding naming its step and the PDF by its name alone,
 with the exception's class and never its message, which can quote a path; so is each read left
 without a line when the child times out, exits non-zero or prints nothing. Either way that
@@ -624,14 +625,14 @@ Each `[[read]]`, at the top level or a target's own `[[target.read]]`:
 
 Each `[[target]]`:
 
-| Key                | Takes                                             | Meaning                                                                                                                                                                                                                                                                                                                                                                               |
-| ------------------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`             | a name (below); required and unique               | Names the target's PDFs.                                                                                                                                                                                                                                                                                                                                                              |
-| `page`             | a server path opening with a single `/`; required | The page printed, appended to the served origin. One opening `//` or `/\` is refused, since a URL resolver would read it as another host. So is a `.` or `..` segment before any `?` or `#`, percent-encoded or not, a backslash separating segments too: no page needs one, a `..` can name a file outside the served folder, and a browser resolves an encoded one to another page. |
-| `storage_reads`    | an array of `localStorage` keys                   | Read back in-page in every state; one with nothing stored reads `null`.                                                                                                                                                                                                                                                                                                               |
-| `[[target.read]]`  | read tables, as above                             | This target's own reads, after the file's.                                                                                                                                                                                                                                                                                                                                            |
-| `[[target.state]]` | the state tables below; at least one when present | Without any, the target prints once, in a state named `default`.                                                                                                                                                                                                                                                                                                                      |
-| `follows_redirect` | `true`, or `false` (the default)                  | The page is a meta refresh to follow: its states print the page it leads to. See "A page that is a meta refresh".                                                                                                                                                                                                                                                                     |
+| Key                | Takes                                             | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------ | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`             | a name (below); required and unique               | Names the target's PDFs.                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `page`             | a server path opening with a single `/`; required | The page printed, appended to the served origin. One opening `//` or `/\` is refused, since a URL resolver would read it as another host, as is any whitespace or control character. So is a `.` or `..` segment before any `?` or `#`, percent-encoded or not, a backslash separating segments too: no page needs one, a `..` can name a file outside the served folder, and a browser resolves an encoded one to another page. |
+| `storage_reads`    | an array of `localStorage` keys                   | Read back in-page in every state; one with nothing stored reads `null`.                                                                                                                                                                                                                                                                                                                                                          |
+| `[[target.read]]`  | read tables, as above                             | This target's own reads, after the file's.                                                                                                                                                                                                                                                                                                                                                                                       |
+| `[[target.state]]` | the state tables below; at least one when present | Without any, the target prints once, in a state named `default`.                                                                                                                                                                                                                                                                                                                                                                 |
+| `follows_redirect` | `true`, or `false` (the default)                  | The page is a meta refresh to follow: its states print the page it leads to. See "A page that is a meta refresh".                                                                                                                                                                                                                                                                                                                |
 
 Each `[[target.state]]`:
 

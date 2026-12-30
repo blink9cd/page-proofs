@@ -11,9 +11,8 @@ records both (`print_report_redirects`).
 Each writes `<out>/report.json` and `<out>/index.html`, prints the report's summary (findings
 first) and where the report went, and returns the report's own code; a run that cannot measure
 honestly prints why on stderr, writes no report, and returns `EXIT_CANNOT_MEASURE`. The plans,
-that code, and the
-message prefix are `print_plan`'s, since this module imports the PDF readers and the CLI
-imports it only once a run starts.
+that code, and the message prefix are `print_plan`'s, since this module imports the PDF readers
+and the CLI imports it only once a run starts.
 
 Every PDF of one run is read with one identity, `host_identity()`'s, which also shapes the
 make report: the identity the PDFs were read with is the one their report is scrubbed with.

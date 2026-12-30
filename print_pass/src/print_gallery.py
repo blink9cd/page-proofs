@@ -200,6 +200,9 @@ def render_gallery(report: Mapping[str, object]) -> str:
         "<head>\n"
         '<meta charset="utf-8"/>\n'
         '<meta name="viewport" content="width=device-width,initial-scale=1"/>\n'
+        '<meta http-equiv="Content-Security-Policy" '
+        "content=\"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; "
+        "base-uri 'none'; form-action 'none'\"/>\n"
         f"<title>print_pass gallery ({mode})</title>\n"
         f"<style>{_CSS}</style>\n"
         "</head>\n"

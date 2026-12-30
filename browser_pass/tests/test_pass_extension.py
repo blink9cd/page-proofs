@@ -257,27 +257,31 @@ class XpiTests(_Scratch):
         self.assertEqual(extension.facts.name, "__MSG_Name__")
 
     def test_refusals(self) -> None:
-        without_id = {
-            k: v
-            for k, v in FIREFOX_MANIFEST.items()
-            if k != "browser_specific_settings"
-        }
+        bss = "browser_specific_settings"
+        without_id = {k: v for k, v in FIREFOX_MANIFEST.items() if k != bss}
+        bad_ids = (
+            ("path", "../x"),
+            ("hidden", ".x"),
+            ("backslash", "a\\b"),
+            ("colon", "a:b"),
+            ("control", "a\nb"),
+            ("reserved", "CON.ext"),
+        )
         cases = {
             "no manifest": (None, "holds no manifest.json"),
             "not json": ("{", "manifest.json is not JSON"),
             "no id": (without_id, "names no gecko id"),
             "gecko not a table": (
-                {**without_id, "browser_specific_settings": {"gecko": "x"}},
+                {**without_id, bss: {"gecko": "x"}},
                 "names no gecko id",
             ),
-            "id a path": (
-                {**without_id, "browser_specific_settings": {"gecko": {"id": "../x"}}},
-                "is not a plain file name",
-            ),
-            "id hidden": (
-                {**without_id, "browser_specific_settings": {"gecko": {"id": ".x"}}},
-                "is not a plain file name",
-            ),
+            **{
+                f"id {t}": (
+                    {**without_id, bss: {"gecko": {"id": bad}}},
+                    "is not a plain file name",
+                )
+                for t, bad in bad_ids
+            },
             "no name": (
                 {**FIREFOX_MANIFEST, "name": 7},
                 'manifest.json gives no "name"',

@@ -25,6 +25,7 @@ sys.path.insert(0, str(_TOOL_DIR / "src"))
 # ...and the tool's own folder, where the CLI the shared fixtures import is found.
 sys.path.insert(0, str(_TOOL_DIR))
 import print_plan  # noqa: E402 - the tool's private src/, via the insert above
+import print_record  # noqa: E402 - as above
 
 import print_watchdog  # noqa: E402 - as above
 from _print_pass_fixtures import (  # noqa: E402 - this folder's shared fixtures
@@ -90,6 +91,13 @@ class VoiceTest(unittest.TestCase):
             print_plan.warn("\x1b[2J\nTraceback\r")
         self.assertEqual(stdout.getvalue(), "print_pass: a\\u202eb\n")
         self.assertEqual(stderr.getvalue(), "print_pass: \\x1b[2J\nTraceback\\x0d\n")
+
+    def test_first_line_names_empty_exception_class(self) -> None:
+        self.assertEqual(print_record.first_line("first\nsecond"), "first")
+        self.assertEqual(
+            print_record.first_line(TimeoutError()), "TimeoutError, with no message"
+        )
+        self.assertEqual(print_record.first_line(""), "")
 
 
 #: Every library a print_pass bootstrap puts on `sys.path`, each a folder at the repository

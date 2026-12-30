@@ -45,6 +45,7 @@ and the pinned engine builds installed where `--browsers` (or its default) point
 from __future__ import annotations
 
 import argparse
+import contextlib
 import os
 import shutil
 import sys
@@ -377,12 +378,7 @@ def measure(plan: Plan, engine: _Engine) -> _Measured:
 
 
 def read_commit(plan: Plan) -> commit_facts.CommitFacts:
-    """The commit the measured tree is at, read before anything is served, and why git failed.
-
-    Before, because the tree served is the tree at the start: a commit made during a long pass
-    would otherwise be recorded as the one measured. And a git that fails or hangs then costs
-    only its own bound, never the finished matrix: the report records the commit as unknown.
-    """
+    """The commit the measured tree is at, read before serving, and why git failed."""
     commit = commit_facts.read(
         plan.facts_tree, git=shutil.which("git"), timeout=_GIT_TIMEOUT_SECONDS
     )
@@ -392,10 +388,7 @@ def read_commit(plan: Plan) -> commit_facts.CommitFacts:
 
 
 def record(
-    plan: Plan,
-    engine: _Engine,
-    commit: commit_facts.CommitFacts,
-    measured: _Measured,
+    plan: Plan, engine: _Engine, commit: commit_facts.CommitFacts, measured: _Measured
 ) -> int:
     """Write the report (plus `index.html` with `--screenshots`) and print the summary.
 
@@ -436,18 +429,17 @@ def record(
 
 def _say(line: str) -> None:
     """Print one progress line to stdout."""
-    print(f"{_TOOL}: {line}", flush=True)
+    print(f"{_TOOL}: {stdio_utf8.spell_unsafe(line)}", flush=True)
 
 
 def _warn(line: str) -> None:
     """Print one problem to stderr, where diagnostics belong."""
-    print(f"{_TOOL}: {line}", file=sys.stderr)
+    print(f"{_TOOL}: {stdio_utf8.spell_unsafe(line)}", file=sys.stderr)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Validate, measure, record; return the exit code."""
-    # First, before anything prints: output is often piped, where a locale-derived encoding
-    # is not UTF-8.
+    # Force UTF-8 before printing (pipes default to locale).
     stdio_utf8.force_utf8_streams(sys.stdout, sys.stderr)
     plan = plan_run(build_parser().parse_args(argv))
     if isinstance(plan, str):
@@ -456,19 +448,27 @@ def main(argv: Sequence[str] | None = None) -> int:
     engine = _load_engine()
     if engine is None:
         _warn(
-            "Playwright is not installed: install the repository's `browser` extra "
-            "(browser_pass.md, 'Installing the engines')"
+            "Playwright is not installed: install the repository's `browser` extra (browser_pass.md)"
         )
         return _EXIT_CANNOT_MEASURE
+    auto_out: Path | None = None
     if plan.out_dir is None:
-        plan = replace(plan, out_dir=Path(tempfile.mkdtemp(prefix=f"{_TOOL}-")))
+        auto_out = Path(tempfile.mkdtemp(prefix=f"{_TOOL}-"))
+        plan = replace(plan, out_dir=auto_out)
     try:
-        return _measure_and_record(plan, engine)
+        code = _measure_and_record(plan, engine)
     except Exception:
-        # Print the full traceback, then exit 2: exit 1 means a detector
-        # finding, whereas an unhandled crash measured nothing.
-        _warn(f"the run could not finish:\n{traceback.format_exc()}")
-        return _EXIT_CANNOT_MEASURE
+        # Print the full traceback, then exit 2: exit 1 means a finding.
+        print(
+            f"{_TOOL}: the run could not finish:\n{traceback.format_exc()}",
+            file=sys.stderr,
+        )
+        code = _EXIT_CANNOT_MEASURE
+    if auto_out is not None and code == _EXIT_CANNOT_MEASURE:
+        for folder in (plan.run_dir, auto_out):
+            with contextlib.suppress(OSError):
+                folder.rmdir()
+    return code
 
 
 def _measure_and_record(plan: Plan, engine: _Engine) -> int:
@@ -477,7 +477,12 @@ def _measure_and_record(plan: Plan, engine: _Engine) -> int:
     try:
         measured = measure(plan, engine)
     except (OSError, loopback_site.SiteServeError) as error:
-        _warn(f"cannot serve {plan.serve}: {error}")
+        where = (
+            f"cannot measure {plan.targets.base_url}"
+            if plan.serve is None
+            else f"cannot serve {plan.serve}"
+        )
+        _warn(f"{where}: {error}")
         return _EXIT_CANNOT_MEASURE
     except (engine.EngineError, pass_redirects.RedirectRefused) as error:
         _warn(str(error))

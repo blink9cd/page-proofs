@@ -2,6 +2,36 @@
 
 Notable changes to this project, newest first.
 
+## 0.7.2 - 2026-12-29
+
+### Fixed
+
+- `print_pass`: enforced the 2 GiB memory budget on Windows in `pdf_read` via `bounded_run`
+  job objects, handled `MemoryLimitExceeded` and `MemoryWatchFailed` while preserving
+  completed reader lines, sanitized `OSError` start diagnostics in `pdf_raster`, handled
+  malformed URLs and mixed-case hosts in `print_redirects`, guarded `os.fdopen` in
+  `print_report_output`, added a static Content-Security-Policy meta tag to `index.html`,
+  and documented `index.html` alongside `report.json` in `print_pass.md`.
+- `loopback_site`: rejected percent-encoded backslashes (`%5c`) in raw request targets and
+  normalized backslashes before dotfile segment checks.
+- `proofs_setup`: matched revisioned Playwright browser folders (`chromium_headless_shell-*`,
+  `firefox-*`, `webkit-*`), branched install hints by platform (`darwin`, `win32`, and
+  other), reported `print_pass --engine firefox` as macOS-only on non-macOS hosts, rejected
+  `--kind` and `--project` in `--mode doctor`, and guarded browser folder reads against
+  `OSError`.
+- `browser_pass`: hardened `pass_digest` and `pass_shift` against booleans and non-finite
+  floats, rejected control characters and whitespace in server paths and control characters
+  in action selectors, escaped terminal output through `stdio_utf8.spell_unsafe`, guarded
+  empty `PlaywrightError` text, handled `plan.serve is None` in start failures, removed
+  empty auto-created `--out` folders on early failure, guarded `os.fdopen` and cleanup in
+  atomic writers, added a static Content-Security-Policy meta tag to `index.html`,
+  hardened `pass_redirects` against malformed URLs and mixed-case hosts, and hardened
+  extension gecko IDs, comma-containing unpacked paths, and `PersistentBrowser.close()`.
+- `commit_facts`: stripped inherited `GIT_*` environment variables on both `git` calls.
+- `lighthouse_run`: guarded `os.fdopen` on `BaseException` in `write_atomic_text`.
+- Packaging: synchronized `package.json` and `package-lock.json` versions with
+  `pyproject.toml` (`0.7.2`) and added `proofs_setup` to `mypy_path`.
+
 ## 0.7.1 - 2026-12-26
 
 ### Fixed

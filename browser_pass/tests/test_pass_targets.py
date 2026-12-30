@@ -353,6 +353,26 @@ class LoadTargetsTests(unittest.TestCase):
         with self.assertRaisesRegex(pass_targets.TargetsError, "not valid TOML"):
             pass_targets.load_targets(self.path)
 
+    def test_refuses_whitespace_and_control_chars_in_pages_and_not_found(self) -> None:
+        vp = [{"width": 390, "height": 844}]
+        for bad in ("/\t/evil", "/a b", "/a\x1b[31m", "/\n"):
+            with (
+                self.subTest(page=bad),
+                self.assertRaisesRegex(
+                    pass_targets.TargetsError, "whitespace or control"
+                ),
+            ):
+                pass_targets.parse_targets({"pages": [bad], "viewport": vp})
+            with (
+                self.subTest(not_found=bad),
+                self.assertRaisesRegex(
+                    pass_targets.TargetsError, "whitespace or control"
+                ),
+            ):
+                pass_targets.parse_targets(
+                    {"pages": ["/"], "not_found": bad, "viewport": vp}
+                )
+
 
 class RenderingTests(unittest.TestCase):
     """One rendering: its orientation, its cross-engine key, and its name."""

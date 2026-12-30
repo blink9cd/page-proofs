@@ -350,7 +350,8 @@ def _read_back_json(
             for item in probe.animations
         ],
         "reads": {
-            read.name: _read_values(read, first_match, clean) for read in probe.reads
+            clean(read.name): _read_values(read, first_match, clean)
+            for read in probe.reads
         },
         "storage": {
             clean(key): None if value is None else clean(value)

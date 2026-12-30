@@ -46,6 +46,7 @@ SPLIT_SUITE_BY_FILE = True
 # growth of a large one. Restated, not derived: a floor computed from discovery would compare
 # discovery against itself and pass for an empty suite.
 _MIN_TESTS_BY_FILE: dict[str, int] = {
+    "test_browser_pass_hardening.py": 6,
     "test_pass_args.py": 8,
     "test_pass_checks.py": 33,
     "test_pass_cli.py": 32,

@@ -60,7 +60,23 @@ def parse_targets(document: Mapping[str, object]) -> tuple[str, ...]:
     value = document.get(PAGES_KEY)
     if not isinstance(value, list) or not value:
         raise TargetsError(f"{PAGES_KEY} must be a non-empty list of server paths")
-    return tuple(_checked_page(page) for page in value)
+    checked = tuple(_checked_page(page) for page in value)
+    _check_unique_slugs(checked)
+    return checked
+
+
+def _check_unique_slugs(pages: Sequence[str]) -> None:
+    """Reject distinct pages whose `page_slug` report filenames would collide."""
+    seen: dict[str, str] = {}
+    for page in pages:
+        slug = page_slug(page)
+        key = slug.casefold()
+        prior = seen.get(key)
+        if prior is not None and prior != page:
+            raise TargetsError(
+                f"pages {prior!r} and {page!r} both map to report slug {slug!r}"
+            )
+        seen[key] = page
 
 
 def _checked_page(page: object) -> str:
@@ -105,6 +121,7 @@ def choose_pages(*, targets: Path | None, pages: Sequence[str] | None) -> PageCh
     if targets is not None:
         return PageChoice(load_targets(targets), f"the targets file {targets}")
     if pages is not None:
+        _check_unique_slugs(pages)
         return PageChoice(tuple(pages), PAGES_ORIGIN)
     return PageChoice(DEFAULT_PAGES, DEFAULT_ORIGIN)
 

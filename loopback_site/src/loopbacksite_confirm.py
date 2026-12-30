@@ -13,6 +13,8 @@ Entry point assumptions: imported by `loopback_site` alone. Standard library onl
 from __future__ import annotations
 
 import os
+import stat
+import sys
 import urllib.error
 import urllib.request
 from http import HTTPStatus
@@ -21,11 +23,16 @@ from pathlib import Path
 from typing import IO
 from urllib.parse import urlsplit
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "atomic_write"))
+import atomic_write  # noqa: E402 - import follows the sys.path bootstrap above
+
 #: The file a static server answers a directory url with.
 INDEX_DOCUMENT = "index.html"
 
 #: Maximum bytes read from an HTTP response before refusing it.
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024
+#: Maximum bytes read from a local expected file via read_bytes_nofollow.
+_MAX_EXPECTED_FILE_BYTES = 16 * 1024 * 1024
 
 #: Chunk size for bounded HTTP response reads.
 _READ_CHUNK_BYTES = 64 * 1024
@@ -271,12 +278,25 @@ def _validate_request_target(base_url: str, page: str) -> str:
     return base_url + page
 
 
+def _is_plain_regular_file(path: Path) -> bool:
+    """True when *path* is an existing non-link regular file."""
+    try:
+        info = path.lstat()
+    except OSError:
+        return False
+    return not atomic_write.is_link_like(
+        info.st_mode, getattr(info, "st_file_attributes", 0)
+    ) and stat.S_ISREG(info.st_mode)
+
+
 def _confirm_answers_not_found(
     url: str, directory: Path, page: str, *, timeout: float, not_found: str
 ) -> None:
     """Require `page`, which has no file, to answer 404 with exactly the not-found file."""
     not_found_path = _not_found_path(directory, not_found)
-    expected = not_found_path.read_bytes()
+    expected = atomic_write.read_bytes_nofollow(
+        not_found_path, max_bytes=_MAX_EXPECTED_FILE_BYTES
+    ).data
     status, served = _fetch_any_status(url, timeout=timeout)
     if (status, served) != (HTTPStatus.NOT_FOUND, expected):
         raise SiteServeError(
@@ -297,12 +317,14 @@ def confirm_serves(
     """Fetch `page` and require exactly the bytes of its file under `directory`."""
     url = _validate_request_target(base_url, page)
     expected_file = page_file(directory, page)
-    if not_found is not None and not expected_file.is_file():
+    if not_found is not None and not _is_plain_regular_file(expected_file):
         _confirm_answers_not_found(
             url, directory, page, timeout=timeout, not_found=not_found
         )
         return
-    expected = expected_file.read_bytes()
+    expected = atomic_write.read_bytes_nofollow(
+        expected_file, max_bytes=_MAX_EXPECTED_FILE_BYTES
+    ).data
     served = _fetch_page(url, page, timeout=timeout, follow_redirects=follow_redirects)
     if served != expected:
         raise SiteServeError(

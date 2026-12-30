@@ -20,6 +20,7 @@ Entry point assumptions: pure functions over the probe's rows; no browser here.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
@@ -85,7 +86,11 @@ def _parse_row(row: object) -> tuple[str, Box]:
     path, displayed, *numbers = row
     if not isinstance(path, str):
         raise ProbeError(f"a digest row's path is {path!r}, not text")
-    if displayed not in (0, 1) or not isinstance(displayed, int):
+    if (
+        isinstance(displayed, bool)
+        or not isinstance(displayed, int)
+        or displayed not in (0, 1)
+    ):
         raise ProbeError(f"a digest row's displayed flag is {displayed!r}")
     if not all(_is_number(value) for value in numbers):
         raise ProbeError(f"a digest row holds a value that is not a number: {row!r}")
@@ -94,8 +99,12 @@ def _parse_row(row: object) -> tuple[str, Box]:
 
 
 def _is_number(value: object) -> bool:
-    """A JSON number: an int or a float, but not a bool."""
-    return isinstance(value, int | float) and not isinstance(value, bool)
+    """A finite JSON number: an int or a float, but not a bool, NaN, or infinity."""
+    return (
+        isinstance(value, int | float)
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+    )
 
 
 def compare_digests(

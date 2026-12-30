@@ -106,6 +106,7 @@ class PassGalleryTests(unittest.TestCase):
     def test_render_includes_metadata_tiles_badges_and_cross_engine(self) -> None:
         html = pass_gallery.render_gallery(_sample_document())
         self.assertTrue(html.startswith("<!doctype html>\n"))
+        self.assertIn('http-equiv="Content-Security-Policy"', html)
         self.assertIn("CLEAN", html)
         self.assertIn("report.md", html)
         self.assertIn("report.json", html)

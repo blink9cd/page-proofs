@@ -1,10 +1,4 @@
-"""Suite: the Firefox home every Gecko launch is pointed at, made, handed on and removed.
-
-`make_gecko_home` refuses a root it could not safely make or later remove, making nothing, and
-otherwise makes the folders. `gecko_home_env` sets all four redirects under the root.
-`remove_gecko_home` strips macOS ACLs then removes the tree (and skips the strip off macOS).
-Entry point assumptions: standalone, or discovered by `unittest discover`.
-"""
+"""Suite for `gecko_home`: making, env redirects, and ACL-safe removal."""
 
 from __future__ import annotations
 
@@ -86,8 +80,7 @@ class MakeGeckoHomeTests(unittest.TestCase):
             ["Documents", "Downloads", "Library"],
         )
         for folder in (made.app_data, made.local_app_data):
-            with self.subTest(folder=folder.name):
-                self.assertTrue(folder.is_dir())
+            self.assertTrue(folder.is_dir())
 
     def test_an_existing_empty_root_is_used_and_making_again_changes_nothing(
         self,
@@ -110,6 +103,10 @@ class MakeGeckoHomeTests(unittest.TestCase):
         ):
             with self.subTest(root=str(root)):
                 self.assertIn(reason, self.refusal(root))
+        junc = self.base / "junc"
+        junc.mkdir()
+        with mock.patch.object(Path, "is_junction", return_value=True):
+            self.assertIn("junction", self.refusal(junc))
         # Windows maps ERROR_PATH_NOT_FOUND under a file to FileNotFoundError; simulate it.
         target, real_lstat = plain / "deep" / "gecko", Path.lstat
         with mock.patch.object(

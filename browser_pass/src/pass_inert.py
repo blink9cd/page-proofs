@@ -55,6 +55,8 @@ Entry point assumptions: Playwright is importable (the repository's `browser` ex
 
 from __future__ import annotations
 
+import contextlib
+
 from pass_checks import ProbeError
 from pass_probe import PROBE_CONFIG, PROBE_SOURCE, probe, probe_expression
 from playwright.sync_api import CDPSession, Page
@@ -82,7 +84,8 @@ def open_session(page: Page) -> CDPSession | None:
 def close_session(session: CDPSession | None) -> None:
     """End `session`, so nothing of it outlives the settle it served."""
     if session is not None:
-        session.detach()
+        with contextlib.suppress(PlaywrightError):
+            session.detach()
 
 
 def still_inert(page: Page, session: CDPSession | None) -> object:
@@ -112,7 +115,8 @@ def still_inert(page: Page, session: CDPSession | None) -> object:
         return _at(_returned(stilled, "stillMotion"), "value")
     finally:
         # However the poll ended (a probe that threw, a call refused), its handles go with it.
-        session.send("Runtime.releaseObjectGroup", {"objectGroup": _OBJECT_GROUP})
+        with contextlib.suppress(PlaywrightError):
+            session.send("Runtime.releaseObjectGroup", {"objectGroup": _OBJECT_GROUP})
 
 
 def _listing(session: CDPSession) -> tuple[str, str]:
@@ -180,7 +184,7 @@ def _entries(session: CDPSession, array: str) -> list[str | None]:
     for found in _items(answer, "result"):
         index = _at(found, "name")
         # Its own properties are its entries, by index, and its `length`.
-        if isinstance(index, str) and index.isdigit():
+        if isinstance(index, str) and index.isascii() and index.isdigit():
             by_index[int(index)] = _handle(_at(found, "value"))
     return [by_index.get(index) for index in range(len(by_index))]
 

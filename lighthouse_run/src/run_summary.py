@@ -173,6 +173,11 @@ def summary_document(
     }
 
 
+def _escape_cell(text: str) -> str:
+    """Keep a Markdown table cell on one line without splitting columns."""
+    return text.replace("\r", " ").replace("\n", " ").replace("|", "\\|")
+
+
 def format_table(results: Sequence[PageResult]) -> list[str]:
     """The medians as a Markdown table, one row per page and preset."""
     header = ["page", "preset", "runs", *(heading for _, heading, _, _ in _COLUMNS)]
@@ -184,7 +189,14 @@ def format_table(results: Sequence[PageResult]) -> list[str]:
             if medians is None
             else [fmt.format(medians[name] * scale) for name, _, fmt, scale in _COLUMNS]
         )
-        rows.append([result.page, result.preset, str(len(result.measured())), *cells])
+        rows.append(
+            [
+                _escape_cell(result.page),
+                _escape_cell(result.preset),
+                str(len(result.measured())),
+                *cells,
+            ]
+        )
     return ["| " + " | ".join(row) + " |" for row in rows]
 
 
@@ -201,7 +213,12 @@ def write_atomic_text(target: Path, text: str) -> None:
         dir=target.parent, prefix=f".{target.name}.", suffix=".tmp"
     )
     try:
-        with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as stream:
+        try:
+            stream = os.fdopen(handle, "w", encoding="utf-8", newline="\n")
+        except BaseException:
+            os.close(handle)
+            raise
+        with stream:
             stream.write(text)
         os.replace(temp, target)
     finally:

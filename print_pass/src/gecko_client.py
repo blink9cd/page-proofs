@@ -381,7 +381,7 @@ class GeckoClient:
         except OSError as error:
             # TimeoutError, ConnectionError and urllib's URLError are all OSErrors. The
             # class is named, since a bare OSError's text can be empty.
-            text = f"{type(error).__name__}: {first_line(error)}"
+            text = f"{type(error).__name__}: {first_line(str(error))}"
             raise WebDriverError(command, TRANSPORT, text) from error
         if len(reply) > MAX_REPLY_BYTES:
             raise WebDriverError(

@@ -141,15 +141,25 @@ def write_report(report: Mapping[str, object], out_dir: Path) -> Path:
         TypeError: the report holds a value JSON cannot carry (nothing is written).
         OSError: the file could not be written or moved into place.
     """
-    text = json.dumps(report, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+    text = (
+        json.dumps(
+            report, indent=2, sort_keys=True, ensure_ascii=False, allow_nan=False
+        )
+        + "\n"
+    )
     target = out_dir / REPORT_NAME
     handle, temp = tempfile.mkstemp(
         dir=out_dir, prefix=f".{REPORT_NAME}.", suffix=".tmp"
     )
     try:
-        with os.fdopen(
-            handle, "w", encoding="utf-8", errors=SURROGATE_ERRORS, newline="\n"
-        ) as stream:
+        try:
+            stream = os.fdopen(
+                handle, "w", encoding="utf-8", errors=SURROGATE_ERRORS, newline="\n"
+            )
+        except BaseException:
+            os.close(handle)
+            raise
+        with stream:
             stream.write(text)
         os.replace(temp, target)
     finally:

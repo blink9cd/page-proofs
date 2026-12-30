@@ -100,10 +100,16 @@ class ServerPathTest(unittest.TestCase):
             f"{_ORIGIN}/archive/2026/": "/archive/2026/",
             f"{_ORIGIN}/archive/2026/?a=1#top": "/archive/2026/?a=1",
             _ORIGIN: "/",
+            "HTTP://127.0.0.1:8000/case/": "/case/",
+            "http://LOCALHOST:8000/host/": None,
         }
         for destination, expected in cases.items():
             with self.subTest(destination=destination):
                 self.assertEqual(server_path(destination, _ORIGIN), expected)
+        self.assertEqual(
+            server_path("http://LOCALHOST:8000/host/", "http://localhost:8000"),
+            "/host/",
+        )
 
     def test_another_origin_is_none(self) -> None:
         for destination in (
@@ -111,6 +117,7 @@ class ServerPathTest(unittest.TestCase):
             "http://localhost:8000/archive/",
             "https://127.0.0.1:8000/archive/",
             "http://127.0.0.1:8001/archive/",
+            "http://[::1",
         ):
             with self.subTest(destination=destination):
                 self.assertIsNone(server_path(destination, _ORIGIN))

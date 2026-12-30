@@ -251,7 +251,9 @@ def _reach(url: str, base_url: str) -> _Reach:
 def _page_errors(log_text: str, base_url: str) -> tuple[str, ...]:
     """The message of each page error `log_text` holds from the page's scripts, in order."""
     served = _origin(base_url)
-    matches = (_PAGE_ERROR.match(line) for line in log_text.splitlines())
+    matches = (
+        _PAGE_ERROR.match(line.removesuffix("\r")) for line in log_text.split("\n")
+    )
     return tuple(
         match["message"]
         for match in matches

@@ -69,8 +69,8 @@ MAX_REPLY_CHARS: Final = 10_000_000
 #: The memory the child may take. A site's PDF reads in well under a few hundred megabytes;
 #: past this an inflate bomb is stopped before the machine swaps. Linux holds it as an
 #: address-space limit, so the read fails alone, as a MemoryError; macOS refuses any such
-#: limit below its own (measured), so there `watch_memory` ends the child past it. Windows
-#: has neither, so there the timeout alone bounds the read.
+#: limit below its own (measured), so there `watch_memory` ends the child past it; Windows
+#: enforces the same budget from the parent through `bounded_run`'s job object.
 MEMORY_BUDGET_BYTES: Final = 2 * 1024**3
 
 #: How often, in seconds, `watch_memory` reads the child's peak resident size. A read is a

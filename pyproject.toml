@@ -9,7 +9,7 @@ build-backend = "setuptools.build_meta"
 # The repository's name. package.json, package-lock.json's two top-level "name" fields and
 # the README's title carry it too, so a rename changes all four.
 name = "page-proofs"
-version = "0.7.1"
+version = "0.7.2"
 description = "Tools that check a built static site's pages on your own machine, with a pinned Lighthouse, pinned browser engines and PDF proofs."
 readme = "README.md"
 license = "AGPL-3.0-or-later"
@@ -124,6 +124,7 @@ mypy_path = [
   "$MYPY_CONFIG_FILE_DIR/csp_watch/tests",
   "$MYPY_CONFIG_FILE_DIR/suite_select",
   "$MYPY_CONFIG_FILE_DIR/commit_facts",
+  "$MYPY_CONFIG_FILE_DIR/atomic_write",
   "$MYPY_CONFIG_FILE_DIR/gecko_home",
   "$MYPY_CONFIG_FILE_DIR/bounded_run",
   "$MYPY_CONFIG_FILE_DIR/bounded_run/src",
@@ -132,6 +133,7 @@ mypy_path = [
   "$MYPY_CONFIG_FILE_DIR/stdio_utf8",
   "$MYPY_CONFIG_FILE_DIR/help_formatter",
   "$MYPY_CONFIG_FILE_DIR/live_pid_guard",
+  "$MYPY_CONFIG_FILE_DIR/proofs_setup",
 ]
 
 [tool.coverage.run]

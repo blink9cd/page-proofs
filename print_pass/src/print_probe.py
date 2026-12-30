@@ -17,6 +17,8 @@ takes no timeout of its own.
 
 from __future__ import annotations
 
+import math
+
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -287,9 +289,11 @@ def _animation(raw: object, where: str) -> RunningAnimation:
 
 
 def _scalar(raw: object, where: str) -> ReadScalar:
-    """One value of a read: a string, number, boolean or null, never a nested value."""
+    """One value of a read: a string, finite number, boolean or null, never a nested value."""
     if not isinstance(raw, _READ_SCALARS):
         raise ProbeError(f"{where} is not a string, number, boolean or null")
+    if isinstance(raw, float) and not math.isfinite(raw):
+        raise ProbeError(f"{where} is not a finite number")
     return _bounded_text(raw, where) if isinstance(raw, str) else raw
 
 

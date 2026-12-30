@@ -254,9 +254,11 @@ class CmdMetacharacterRefusalTests(unittest.TestCase):
                 ("bare", Path("lighthouse")),
                 ("with-dir", bin_dir / "lighthouse"),
             ):
+                # Python 3.13+ ntpath.isabs rejects POSIX temp dirs (/...) as drive-relative; no-op on win32.
                 with (
                     self.subTest(label=label),
                     mock.patch.object(sys, "platform", "win32"),
+                    mock.patch.object(run_launcher.ntpath, "isabs", os.path.isabs),
                     mock.patch.object(
                         bounded_run,
                         "run_bounded",
@@ -280,6 +282,7 @@ class CmdMetacharacterRefusalTests(unittest.TestCase):
             completed = mock.Mock(returncode=1, stderr="boom")
             with (
                 mock.patch.object(sys, "platform", "win32"),
+                mock.patch.object(run_launcher.ntpath, "isabs", os.path.isabs),
                 mock.patch.object(
                     bounded_run, "run_bounded", return_value=completed
                 ) as spawned,
@@ -311,18 +314,19 @@ class CmdMetacharacterRefusalTests(unittest.TestCase):
         good_node.write_bytes(b"")
         os.chdir(cwd_dir)
 
-        self.assertIsNone(
-            run_launcher.resolve_command(
+        with mock.patch.object(run_launcher.ntpath, "isabs", os.path.isabs):
+            self.assertIsNone(
+                run_launcher.resolve_command(
+                    "node",
+                    env={"PATH": f";.;.\\;{empty_dir}{os.sep}", "PATHEXT": ".exe;.cmd"},
+                    platform="win32",
+                )
+            )
+            found = run_launcher.resolve_command(
                 "node",
-                env={"PATH": f";.;.\\;{empty_dir}{os.sep}", "PATHEXT": ".exe;.cmd"},
+                env={"PATH": f".;{good_dir}{os.sep}", "PATHEXT": ".exe;.cmd"},
                 platform="win32",
             )
-        )
-        found = run_launcher.resolve_command(
-            "node",
-            env={"PATH": f".;{good_dir}{os.sep}", "PATHEXT": ".exe;.cmd"},
-            platform="win32",
-        )
         self.assertIsNotNone(found)
         self.assertEqual(
             os.path.normcase(found or ""), os.path.normcase(str(good_node))

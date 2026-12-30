@@ -334,6 +334,10 @@ def _page(value: object, where: str) -> str:
         or value.startswith(_NETWORK_PATH_PREFIXES)
     ):
         raise TargetsError(f"{where}: must be a server path opening with a single /")
+    if any(ch.isspace() or ord(ch) < 0x20 or 0x7F <= ord(ch) <= 0x9F for ch in value):
+        raise TargetsError(
+            f"{where}: must not contain whitespace or control characters"
+        )
     if checks.has_dot_segment(value):
         raise TargetsError(f"{where}: it has a . or .. segment, which no page needs")
     return value

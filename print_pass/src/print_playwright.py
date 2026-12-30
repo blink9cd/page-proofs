@@ -399,8 +399,11 @@ def request_label(url: str, *, served: str) -> str:
 def _on_served_origin(parts: SplitResult, served: str) -> bool:
     """Whether `parts` name `served`'s origin: a served scheme, its address and its port.
 
-    A port that does not parse, on either side, matches nothing.
+    A port that does not parse, on either side, matches nothing; backslashes or
+    embedded credentials in `netloc` are refused.
     """
+    if "\\" in parts.netloc or parts.username is not None or parts.password is not None:
+        return False
     try:
         origin = urlsplit(served)
         same_port = parts.port is not None and parts.port == origin.port

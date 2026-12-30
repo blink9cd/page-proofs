@@ -359,6 +359,14 @@ class WriteReportTests(unittest.TestCase):
             print_report_output.write_report(make_json(), self.out)
         self.assertEqual(list(self.out.iterdir()), [])
 
+    def test_a_failed_fdopen_closes_fd_and_cleans_up_temp_file(self) -> None:
+        with (
+            mock.patch.object(os, "fdopen", side_effect=KeyboardInterrupt("cancel")),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            print_report_output.write_report(make_json(), self.out)
+        self.assertEqual(list(self.out.iterdir()), [])
+
     def test_a_report_that_is_not_json_writes_nothing(self) -> None:
         with self.assertRaises(TypeError):
             print_report_output.write_report(

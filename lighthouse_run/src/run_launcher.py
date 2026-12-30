@@ -102,7 +102,7 @@ def _resolve_win32_cmd(
     path_env = _env_lookup(source, "PATH", "")
     for raw_entry in path_env.split(_WIN_PATHSEP):
         entry = raw_entry.strip().strip('"')
-        if not entry or ntpath.normpath(entry) == ".":
+        if not entry or not ntpath.isabs(entry):
             continue
         for candidate in candidates:
             full = ntpath.join(entry, candidate)
@@ -122,7 +122,7 @@ def _resolve_posix_cmd(
     source: Mapping[str, str] = os.environ if env is None else env
     path_env = source.get("PATH", "")
     for entry in path_env.split(_POSIX_PATHSEP):
-        if not entry or posixpath.normpath(entry) == ".":
+        if not entry or not posixpath.isabs(entry):
             continue
         full = posixpath.join(entry, cmd)
         if is_file(full):

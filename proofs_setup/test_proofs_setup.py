@@ -7,7 +7,6 @@ import io
 import os
 import sys
 import tempfile
-import tomllib
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -41,6 +40,7 @@ class ProofsSetupDoctorTest(unittest.TestCase):
                 mock.patch.dict(os.environ, {}, clear=True),
                 mock.patch("importlib.util.find_spec", return_value=object()),
                 mock.patch("shutil.which", return_value="/usr/bin/fake"),
+                mock.patch.object(sys, "platform", "darwin"),
                 contextlib.redirect_stdout(stdout),
             ):
                 code = proofs_setup.main(
@@ -72,6 +72,7 @@ class ProofsSetupDoctorTest(unittest.TestCase):
                 mock.patch.dict(os.environ, {}, clear=True),
                 mock.patch("importlib.util.find_spec", return_value=None),
                 mock.patch("shutil.which", return_value=None),
+                mock.patch.object(sys, "platform", "darwin"),
                 mock.patch.object(
                     proofs_setup, "_firefox_app_exists", return_value=False
                 ),
@@ -114,6 +115,7 @@ class ProofsSetupDoctorTest(unittest.TestCase):
                         f"/usr/bin/{name}" if name in ("node", "npm") else None
                     ),
                 ),
+                mock.patch.object(sys, "platform", "darwin"),
                 mock.patch.object(
                     proofs_setup, "_firefox_app_exists", return_value=True
                 ),
@@ -124,8 +126,7 @@ class ProofsSetupDoctorTest(unittest.TestCase):
                 )
             self.assertEqual(code, 1)
             out = stdout.getvalue()
-            self.assertIn("firefox", out)
-            self.assertIn("webkit", out)
+            self.assertIn("chromium, firefox, webkit", out)
             self.assertIn("node_modules missing", out)
             self.assertIn("geckodriver", out)
 
@@ -230,6 +231,7 @@ class ProofsSetupDoctorTest(unittest.TestCase):
 
     def test_check_firefox_print_geckodriver_present_firefox_absent(self) -> None:
         with (
+            mock.patch.object(sys, "platform", "darwin"),
             mock.patch(
                 "shutil.which",
                 side_effect=lambda name: (
@@ -242,188 +244,69 @@ class ProofsSetupDoctorTest(unittest.TestCase):
         self.assertIn("Firefox", line)
         self.assertNotIn("geckodriver", line)
 
-    def test_doctor_rejects_init_only_flags(self) -> None:
-        stderr = io.StringIO()
-        with (
-            contextlib.redirect_stderr(stderr),
-            self.assertRaises(SystemExit) as ctx,
-        ):
-            proofs_setup.main(["--mode", "doctor", "--apply"])
-        self.assertEqual(ctx.exception.code, 2)
-
-
-class ProofsSetupInitTest(unittest.TestCase):
-    def test_init_browser_dry_run_prints_valid_toml(self) -> None:
-        stdout = io.StringIO()
-        with contextlib.redirect_stdout(stdout):
-            code = proofs_setup.main(
-                ["--mode", "init", "--kind", "browser", "--project", "demo"]
-            )
-        self.assertEqual(code, 0)
-        text = stdout.getvalue()
-        parsed = tomllib.loads(text)
-        self.assertEqual(parsed["pages"], ["/"])
-        self.assertGreaterEqual(len(parsed["viewport"]), 2)
-
-    def test_init_print_dry_run_prints_valid_toml(self) -> None:
-        stdout = io.StringIO()
-        with contextlib.redirect_stdout(stdout):
-            code = proofs_setup.main(
-                ["--mode", "init", "--kind", "print", "--project", "demo"]
-            )
-        self.assertEqual(code, 0)
-        parsed = tomllib.loads(stdout.getvalue())
-        self.assertEqual(parsed["backgrounds"], "both")
-        self.assertEqual(parsed["target"][0]["page"], "/")
-
-    def test_init_apply_writes_refuses_overwrite_and_allows_force(self) -> None:
+    def test_platform_specific_install_hints_and_non_macos_firefox(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            out_file = Path(tmp) / "sub" / "demo_targets.toml"
-            stdout = io.StringIO()
-            with contextlib.redirect_stdout(stdout):
-                code = proofs_setup.main(
-                    [
-                        "--mode",
-                        "init",
-                        "--kind",
-                        "browser",
-                        "--project",
-                        "demo",
-                        "--output",
-                        str(out_file),
-                        "--apply",
-                    ]
-                )
-            self.assertEqual(code, 0)
-            self.assertTrue(out_file.is_file())
-            self.assertIn("wrote", stdout.getvalue())
-
-            stderr = io.StringIO()
-            with contextlib.redirect_stderr(stderr):
-                code2 = proofs_setup.main(
-                    [
-                        "--mode",
-                        "init",
-                        "--output",
-                        str(out_file),
-                        "--apply",
-                    ]
-                )
-            self.assertEqual(code2, 2)
-            self.assertIn("--force", stderr.getvalue())
-
-            with contextlib.redirect_stdout(io.StringIO()):
-                code3 = proofs_setup.main(
-                    [
-                        "--mode",
-                        "init",
-                        "--kind",
-                        "print",
-                        "--output",
-                        str(out_file),
-                        "--apply",
-                        "--force",
-                    ]
-                )
-            self.assertEqual(code3, 0)
-            parsed = tomllib.loads(out_file.read_text(encoding="utf-8"))
-            self.assertEqual(parsed["backgrounds"], "both")
-
-    def test_init_apply_default_filename_uses_project_slug(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            orig = Path.cwd()
-            try:
-                os.chdir(tmp)
-                with contextlib.redirect_stdout(io.StringIO()):
-                    code = proofs_setup.main(
-                        ["--mode", "init", "--project", "acme", "--apply"]
-                    )
-                self.assertEqual(code, 0)
-                self.assertTrue((Path(tmp) / "acme_targets.toml").is_file())
-            finally:
-                os.chdir(orig)
-
-    def test_atomic_write_cleans_up_temp_file_on_error(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            target = Path(tmp) / "targets.toml"
-            with (
-                mock.patch("os.replace", side_effect=OSError("boom")),
-                self.assertRaises(OSError),
+            root = Path(tmp)
+            for platform, node_tok, poppler_tok in (
+                ("darwin", "brew install node", "brew install poppler"),
+                ("win32", "winget install OpenJS.NodeJS.LTS", "winget install"),
+                ("linux", "package manager", "sudo apt-get install poppler-utils"),
             ):
-                proofs_setup._write_text_atomic(target, "pages = ['/']\n")
-            self.assertEqual(list(Path(tmp).iterdir()), [])
+                with (
+                    self.subTest(platform=platform),
+                    mock.patch.object(sys, "platform", platform),
+                    mock.patch("importlib.util.find_spec", return_value=None),
+                    mock.patch("shutil.which", return_value=None),
+                ):
+                    _, pkg_line = proofs_setup._check_python_packages()
+                    _, node_line = proofs_setup._check_node(root)
+                    _, pop_line = proofs_setup._check_poppler()
+                    expected_pip = (
+                        'pip install ".[browser,print]"'
+                        if platform == "win32"
+                        else "pip install '.[browser,print]'"
+                    )
+                    self.assertIn(expected_pip, pkg_line)
+                    self.assertIn(node_tok, node_line)
+                    self.assertIn(poppler_tok, pop_line)
+                    if platform != "darwin":
+                        self.assertIn("macOS-only", proofs_setup._check_firefox_print())
 
-    def test_init_apply_refuses_dangling_symlink_without_force(self) -> None:
+    def test_check_playwright_browsers_handles_oserror(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            link = Path(tmp) / "dangling_targets.toml"
-            link.symlink_to(Path(tmp) / "nonexistent_target.toml")
-            stderr = io.StringIO()
-            with contextlib.redirect_stderr(stderr):
-                code = proofs_setup.main(
-                    ["--mode", "init", "--output", str(link), "--apply"]
-                )
-            self.assertEqual(code, 2)
-            self.assertIn("--force", stderr.getvalue())
-            self.assertTrue(os.path.islink(link))
+            browsers = Path(tmp)
+            with mock.patch.object(
+                Path, "glob", side_effect=PermissionError(13, "denied")
+            ):
+                missing, line = proofs_setup._check_playwright_browsers(browsers)
+            self.assertTrue(missing)
+            self.assertIn("unreadable", line)
+            self.assertIn("denied", line)
 
-    def test_init_rejects_unsafe_project_slugs(self) -> None:
-        for bad in ("../evil", 'bad"quote', "line\nbreak", "-leading", ""):
+    def test_doctor_rejects_init_only_flags(self) -> None:
+        for flag in (
+            ["--apply"],
+            ["--force"],
+            ["--output", "out.toml"],
+            ["--kind", "print"],
+            ["--project", "demo"],
+        ):
             with (
-                self.subTest(project=bad),
+                self.subTest(flag=flag),
                 contextlib.redirect_stderr(io.StringIO()),
                 self.assertRaises(SystemExit) as ctx,
             ):
-                proofs_setup.main(["--mode", "init", "--project", bad])
+                proofs_setup.main(["--mode", "doctor", *flag])
             self.assertEqual(ctx.exception.code, 2)
 
-    def test_check_node_quotes_web_root_with_spaces_or_shell_chars(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            tricky = Path(tmp) / "my web's root"
-            tricky.mkdir()
-            with mock.patch("shutil.which", return_value="/usr/bin/node"):
-                missing, line = proofs_setup._check_node(tricky)
-            self.assertTrue(missing)
-            self.assertIn(f"(cd {proofs_setup.shlex.quote(str(tricky))} &&", line)
 
-    def test_atomic_write_closes_fd_and_cleans_up_on_fdopen_or_base_exception(
-        self,
-    ) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            target = Path(tmp) / "targets.toml"
-            closed_fds: list[int] = []
-            real_close = os.close
-
-            def spy_close(fd: int) -> None:
-                closed_fds.append(fd)
-                real_close(fd)
-
-            with (
-                mock.patch("os.fdopen", side_effect=KeyboardInterrupt("cancel")),
-                mock.patch("os.close", side_effect=spy_close),
-                self.assertRaises(KeyboardInterrupt),
-            ):
-                proofs_setup._write_text_atomic(target, "pages = ['/']\n")
-            self.assertEqual(len(closed_fds), 1)
-            self.assertEqual(list(Path(tmp).iterdir()), [])
-
-    def test_init_apply_refuses_directory_target_even_with_force(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            target_dir = Path(tmp) / "existing_dir"
-            target_dir.mkdir()
-            stderr = io.StringIO()
-            with contextlib.redirect_stderr(stderr):
-                code = proofs_setup.main(
-                    [
-                        "--mode",
-                        "init",
-                        "--output",
-                        str(target_dir),
-                        "--apply",
-                        "--force",
-                    ]
-                )
-            self.assertEqual(code, 2)
-            self.assertIn("directory", stderr.getvalue())
+def load_tests(
+    loader: unittest.TestLoader, tests: unittest.TestSuite, pattern: str | None
+) -> unittest.TestSuite:
+    """Include grouped suites under `tests/`."""
+    suite = unittest.TestSuite([tests])
+    suite.addTests(loader.discover(str(Path(__file__).resolve().parent / "tests")))
+    return suite
 
 
 if __name__ == "__main__":  # pragma: no cover - test entry point

@@ -2,7 +2,8 @@
 
 A measurement compares with a later one only when both name the code they measured, so a
 tool that measures a site records this beside its numbers, for the tree it served:
-`lighthouse_run` the `--serve` folder, else the project's `src/`. This module is the one
+`lighthouse_run` the `--serve` or `--expect` folder, else the project's `src/`;
+`browser_pass` the `--serve` folder, else the targets file's folder. This module is the one
 reading of it.
 The tree it is asked about (its scope) is the caller's to name, and each caller maps the
 result onto its own report's field names, which predate this module and are left as they are.
@@ -30,6 +31,7 @@ the folder beside this one, reached the same way.
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -70,14 +72,18 @@ def read(scope: Path, *, git: str | None, timeout: float) -> CommitFacts:
     """
     if git is None:
         return UNKNOWN
+    clean_env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     try:
         head = bounded_run.run_bounded(
-            [git, "rev-parse", "HEAD"], cwd=scope, timeout=timeout
+            [git, "rev-parse", "HEAD"], cwd=scope, timeout=timeout, env=clean_env
         )
         if head.returncode != 0:
             return UNKNOWN
         status = bounded_run.run_bounded(
-            [git, "status", "--porcelain", "--", "."], cwd=scope, timeout=timeout
+            [git, "status", "--porcelain", "--", "."],
+            cwd=scope,
+            timeout=timeout,
+            env=clean_env,
         )
     except (OSError, subprocess.TimeoutExpired) as error:
         return _cannot_say(f"git did not answer: {_naming_git(error, git)}")

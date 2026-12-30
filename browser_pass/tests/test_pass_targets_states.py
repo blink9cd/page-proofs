@@ -175,6 +175,20 @@ class StateTests(unittest.TestCase):
                     {"name": "a", "page": "/", "storage": storage},
                 )
 
+    def test_refuses_control_chars_in_state_page_and_selectors(self) -> None:
+        self._refused(
+            "whitespace or control",
+            {"name": "a", "page": "/\t/evil"},
+        )
+        self._refused(
+            "control characters",
+            {"name": "a", "page": "/", "actions": [{"click": "#btn\x1b[0m"}]},
+        )
+        self._refused(
+            "control characters",
+            {"name": "a", "page": "/", "actions": [{"wait_for": "#x\n"}]},
+        )
+
 
 class LoadStateTests(unittest.TestCase):
     """A state read from the file itself, as TOML writes it."""

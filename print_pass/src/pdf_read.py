@@ -31,6 +31,7 @@ isolated, with this folder first on its path.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import subprocess
@@ -132,7 +133,10 @@ def run_worker(
     The PDF is named absolute, so the child's working directory does not matter.
     """
     argv = [sys.executable, "-I", "-c", _LAUNCH, str(folder), str(pdf.absolute())]
-    return bounded_run.run_bounded(argv, timeout=timeout, env=worker_env())
+    limit = MEMORY_BUDGET_BYTES if sys.platform == "win32" else None
+    return bounded_run.run_bounded(
+        argv, timeout=timeout, env=worker_env(), memory_limit=limit
+    )
 
 
 def worker_env(environ: Mapping[str, str] | None = None) -> dict[str, str]:
@@ -175,6 +179,15 @@ def _answers(pdf: Path, timeout: float, run: Run) -> tuple[Sequence[str], str]:
         # What the post-kill read recovered, as text; None when that read expired too.
         recovered = error.output if isinstance(error.output, str) else ""
         reason = f"its reader hit the {timeout:g} s timeout and was killed"
+        return _complete_lines(recovered), reason
+    except bounded_run.MemoryLimitExceeded as error:
+        recovered = error.output if isinstance(error.output, str) else ""
+        budget = MEMORY_BUDGET_BYTES / 1024**3
+        reason = f"its reader passed its {budget:g} GiB memory budget and was killed"
+        return _complete_lines(recovered), reason
+    except bounded_run.MemoryWatchFailed as error:
+        recovered = error.output if isinstance(error.output, str) else ""
+        reason = "its reader's memory could not be watched, so it was killed"
         return _complete_lines(recovered), reason
     except OSError as error:
         # strerror, never str(): the latter quotes the interpreter's full path.
@@ -244,7 +257,7 @@ def _result(reader: str, line: str) -> object:
     """
     try:
         answer = json.loads(line)
-    except ValueError:
+    except (ValueError, RecursionError):
         answer = None
     if isinstance(answer, dict) and len(answer) == 2 and answer.get(READER) == reader:
         ((key, value),) = (item for item in answer.items() if item[0] != READER)
@@ -306,10 +319,16 @@ def _optional_text(value: object) -> str | None:
 
 
 def _number(value: object) -> float:
-    """A JSON number, as a float; a JSON `true` is no number."""
+    """A JSON finite number, as a float; a JSON `true` or non-finite value is refused."""
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise _MalformedReply(f"expected a number, not {type(value).__name__}")
-    return float(value)
+    try:
+        result = float(value)
+    except OverflowError:
+        raise _MalformedReply(f"expected a finite number, not {value!r}") from None
+    if not math.isfinite(result):
+        raise _MalformedReply(f"expected a finite number, not {value!r}")
+    return result
 
 
 def _of[T](value: object, kind: type[T]) -> T:

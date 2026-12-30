@@ -109,6 +109,16 @@ class LaunchTests(unittest.TestCase):
             str(raised.exception), "cannot launch firefox: Browser closed."
         )
 
+    def test_an_empty_playwright_error_falls_back_to_its_type_name(self) -> None:
+        for blank in ("", "   \n  "):
+            with self.subTest(blank=blank):
+                playwright = _fake_playwright(fails_with=blank)
+                with self.assertRaises(pass_engine.EngineError) as raised:
+                    pass_launch.launch(
+                        playwright, "chromium", scratch=self.scratch, timeout=_TIMEOUT
+                    )
+                self.assertEqual(str(raised.exception), "cannot launch chromium: Error")
+
 
 class FirefoxHomeTests(unittest.TestCase):
     """Firefox's whole home is redirected into the run's scratch folder, and removed from it.

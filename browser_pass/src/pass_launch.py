@@ -81,5 +81,6 @@ def launch(
     try:
         return browser_type.launch(timeout=timeout * MS_PER_SECOND, **options)
     except PlaywrightError as error:
-        first_line = str(error).strip().splitlines()[0]
+        lines = str(error).strip().splitlines()
+        first_line = lines[0] if lines else type(error).__name__
         raise EngineError(f"cannot launch {engine}: {first_line}") from error

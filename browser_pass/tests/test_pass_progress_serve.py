@@ -8,12 +8,17 @@ over a scratch tree.
 
 from __future__ import annotations
 
+import contextlib
+import io
 import sys
 import tempfile
 import tomllib
 import unittest
 import urllib.request
 from pathlib import Path
+from unittest import mock
+
+from _cli_fixtures import TARGETS, CliCase
 
 _TOOL_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_TOOL_DIR / "src"))
@@ -24,6 +29,7 @@ sys.path.insert(0, str(_TOOL_DIR / "src"))
 sys.path.insert(1, str(_TOOL_DIR.parent / "bounded_run"))
 sys.path.insert(1, str(_TOOL_DIR.parent / "loopback_site"))
 
+import browser_pass  # noqa: E402 - found by _cli_fixtures above
 import loopback_site  # noqa: E402 - a folder beside the tool's, via the insert above
 import pass_progress  # noqa: E402 - the tool's private src/, via the insert above
 import pass_serve  # noqa: E402 - the tool's private src/, via the insert above
@@ -147,6 +153,59 @@ class PagesAtTests(unittest.TestCase):
                 ),
             ):
                 pass
+
+
+class CliHardeningTests(CliCase):
+    """CLI error wording, terminal escaping, and empty auto-out cleanup."""
+
+    def test_omitting_out_removes_empty_temp_dir_on_early_failure(self) -> None:
+        created: list[Path] = []
+        real_mkdtemp = browser_pass.tempfile.mkdtemp
+
+        def spy_mkdtemp(*, prefix: str | None = None) -> str:
+            path = Path(real_mkdtemp(prefix=prefix))
+            created.append(path)
+            return str(path)
+
+        with (
+            mock.patch.object(
+                browser_pass.tempfile, "mkdtemp", side_effect=spy_mkdtemp
+            ),
+            mock.patch.object(
+                browser_pass, "measure", side_effect=OSError("cannot bind")
+            ),
+        ):
+            code, _out, err = self.run_cli("--serve", str(self.site))
+        self.assertEqual(code, 2)
+        self.assertIn("cannot serve", err)
+        self.assertEqual(len(created), 1)
+        self.assertFalse(created[0].exists())
+
+    def test_measure_oserror_without_serve_names_base_url(self) -> None:
+        self.targets.write_text(
+            'base_url = "http://127.0.0.1:9999"\n' + TARGETS,
+            encoding="utf-8",
+            newline="\n",
+        )
+        with mock.patch.object(
+            browser_pass, "measure", side_effect=OSError("unreachable")
+        ):
+            code, _out, err = self.run_cli()
+        self.assertEqual(code, 2)
+        self.assertIn("cannot measure http://127.0.0.1:9999", err)
+
+    def test_say_and_warn_escape_terminal_control_sequences(self) -> None:
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            browser_pass._say("ok \x1b[31mred")
+            browser_pass._warn("bad \x1b[31mred")
+        self.assertNotIn("\x1b", out.getvalue())
+        self.assertIn("\\x1b", out.getvalue())
+        self.assertNotIn("\x1b", err.getvalue())
+        self.assertIn("\\x1b", err.getvalue())
 
 
 if __name__ == "__main__":

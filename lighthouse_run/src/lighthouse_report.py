@@ -122,6 +122,8 @@ def _font_bytes_by(
         end_ms = _number(request.get("networkEndTime"), f"{where}.networkEndTime")
         if network_start_us + end_ms * _MICROSECONDS_PER_MILLISECOND <= paint_us:
             total += _number(request.get("transferSize"), f"{where}.transferSize")
+    if not math.isfinite(total):
+        raise ReportError(f"{_REQUESTS_WHERE} transferSize sum is not finite")
     return total
 
 

@@ -186,8 +186,14 @@ def same_origin_page(url: str, base_url: str) -> str | None:
     The served site's one rule: a declared meta refresh and a script's hand-off
     (`pass_hand_off.hand_off_fault`) are both followed only on it.
     """
-    parts = urlsplit(url)
-    if (parts.scheme, parts.netloc) != urlsplit(base_url)[:2]:
+    try:
+        parts, origin = urlsplit(url), urlsplit(base_url)
+    except ValueError:
+        return None
+    if (parts.scheme.lower(), parts.netloc.lower()) != (
+        origin.scheme.lower(),
+        origin.netloc.lower(),
+    ):
         return None
     query = f"?{parts.query}" if parts.query else ""
     fragment = f"#{parts.fragment}" if parts.fragment else ""

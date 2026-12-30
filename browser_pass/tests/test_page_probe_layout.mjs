@@ -387,7 +387,7 @@ test("the signature moves with any box, the page's size, its element count and i
   assert.equal(page.run("signature")[3], "loaded");
 });
 
-test("the signature reads a page that has no <body> yet", () => {
+test("the signature, layout, and digest read a page that has no <body> yet", () => {
   const page = loadProbe();
   page.document.body.remove();
   assert.deepEqual(page.run("signature"), [
@@ -397,4 +397,11 @@ test("the signature reads a page that has no <body> yet", () => {
     "loading",
     0,
   ]);
+  assert.deepEqual(page.run("layout"), {
+    overflow: 0,
+    pastRightEdge: [],
+    hiddenRendered: [],
+    smallTargets: [],
+  });
+  assert.deepEqual(page.run("digest"), []);
 });

@@ -82,7 +82,7 @@ class ChromeFactsTests(unittest.TestCase):
     def test_the_real_node_resolves_chrome_launcher_through_lighthouse(self) -> None:
         # The live boundary: the real node running the real script, against a fake
         # chrome-launcher placed where npm hoists it. The fakes above ignore their argv, so
-        # only this proves the script survives `-e` and resolves from Lighthouse's install.
+        # only this proves `src/locate_chrome.mjs` resolves from Lighthouse's install.
         facts = run_facts.chrome_facts(
             self.fake_launcher_project(), node=self.real_node(), timeout=_TIMEOUT
         )

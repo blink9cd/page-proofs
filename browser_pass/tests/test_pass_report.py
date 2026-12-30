@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from unittest import mock
 
 _TOOL_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_TOOL_DIR / "src"))
@@ -477,6 +478,16 @@ class MarkdownTests(unittest.TestCase):
         self.assertIn(
             "uncommitted edits", pass_report.report_markdown([_result()], [], dirty)
         )
+
+    def test_write_atomic_text_closes_fd_and_cleans_up_on_fdopen_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "report.json"
+            with (
+                mock.patch("os.fdopen", side_effect=OSError("fdopen failed")),
+                self.assertRaises(OSError),
+            ):
+                pass_report._write_atomic_text(target, "{}\n")
+            self.assertEqual(list(Path(tmp).iterdir()), [])
 
 
 if __name__ == "__main__":

@@ -167,6 +167,7 @@ what one call can hand it (see "Instrument faults").
 - `tests/test_csp_watch_live_setup.py`: that setup with no engine build installed, with and
   without the opt-in, so the skip and the failure are both checked on any host, and where it
   looks on each platform.
+- `tests/test_live_worker_fence.py`: verifies the live-suite worker isolation fence.
 
 ## Importing it
 

@@ -45,12 +45,12 @@
     const tenth = (value) => Math.round(value * 10) / 10;
     const hundredth = (value) => Math.round(value * 100) / 100;
 
+    const bodyElements = () =>
+      document.body ? reachableElements(document.body) : [];
+
     // The element holding `node` in its own tree: its parent, or at the top of a shadow root,
     // that root's host, since a root is not an element.
-    /**
-     * @param {Node} node
-     * @returns {Element | null}
-     */
+    /** @param {Node} node @returns {Element | null} */
     const parentOrHost = (node) =>
       node.parentElement ??
       (node.parentNode instanceof ShadowRoot ? node.parentNode.host : null);
@@ -60,10 +60,7 @@
     // flat tree, so a scroller or an `inert` in a root holds what is slotted into it. A slot in a
     // closed root is not reported (`assignedSlot` reads null), so the climb stays in the light
     // tree there, as every read stays out of a closed root.
-    /**
-     * @param {Element} node
-     * @returns {Element | null}
-     */
+    /** @param {Element} node @returns {Element | null} */
     const flatParent = (node) => node.assignedSlot ?? parentOrHost(node);
 
     // A path that names the same element in every engine that built the same DOM: each step is
@@ -126,7 +123,7 @@
       const limit = innerWidth + EDGE_TOLERANCE_PX;
       const flagged = new Set();
       const found = [];
-      for (const element of reachableElements(document.body)) {
+      for (const element of bodyElements()) {
         if (!shown(element)) continue;
         const box = element.getBoundingClientRect();
         if (box.width === 0 || box.height === 0 || box.right <= limit) continue;
@@ -266,21 +263,10 @@
 
     // --- The late-script load (pass_late_load.py): Chromium, scripts on, scripts held. ---
 
-    /**
-     * A layout-shift entry. The DOM library this file is type-checked against declares no
-     * LayoutShift, so the fields read here are named here.
-     * @typedef {PerformanceEntry & {value: number, hadRecentInput: boolean,
-     *   sources: {node: Node | null}[]}} LayoutShift
-     */
-    /**
-     * A resource entry with the one field that library does not declare yet.
-     * @typedef {PerformanceResourceTiming & {renderBlockingStatus: string}} ResourceTiming
-     */
-    /**
-     * The log this load's operations share between calls.
-     * @typedef {{supported: boolean, released: number | null, presentableAt: number | null,
-     *   entries: LayoutShift[]}} ShiftLog
-     */
+    // Types lib.dom omits (LayoutShift) or lacks a field on (renderBlockingStatus), plus the shared late-load log.
+    /** @typedef {PerformanceEntry & {value: number, hadRecentInput: boolean, sources: {node: Node | null}[]}} LayoutShift */
+    /** @typedef {PerformanceResourceTiming & {renderBlockingStatus: string}} ResourceTiming */
+    /** @typedef {{supported: boolean, released: number | null, presentableAt: number | null, entries: LayoutShift[]}} ShiftLog */
 
     // The page global that log lives in, under the name `config` gives it. The page's own
     // globals are not this file's to type, so the window is viewed as holding only that log.
@@ -405,14 +391,20 @@
       return hasBox(box);
     };
 
-    // A script the page cannot paint without: one marked blocking="render", or a classic script
-    // in <head> without async or defer, which stops the parser before there is a <body> to paint.
+    // Classic JS MIME type (HTML Living Standard): empty or JS MIME, excluding module/data blocks.
+    const JS_MIME =
+      /^(?:(?:text|application)\/(?:javascript|ecmascript|x-ecmascript|x-javascript)|text\/(?:javascript1\.[0-5]|jscript|livescript))$/;
+    const trimWs = (s) => s.replace(/^[ \t\n\r]+|[ \t\n\r]+$/g, "");
+    const isClassicJs = (t) =>
+      t === "" ||
+      JS_MIME.test(trimWs(trimWs(t).toLowerCase().split(";", 1)[0]));
     const blocksRendering = (script) =>
       script.src !== "" &&
       ((script.getAttribute("blocking") ?? "")
-        .split(/\s+/)
+        .toLowerCase()
+        .split(/[ \t\n\f\r]+/)
         .includes("render") ||
-        (script.type !== "module" &&
+        (isClassicJs(script.type) &&
           !script.async &&
           !script.defer &&
           script.closest("head") !== null));
@@ -456,7 +448,7 @@
       }),
       // Cheap to read every poll, and it moves whenever anything laid out moves.
       signature: () => {
-        const all = document.body ? reachableElements(document.body) : [];
+        const all = bodyElements();
         let sum = 0;
         for (const element of all) {
           const box = element.getBoundingClientRect();
@@ -481,7 +473,7 @@
         smallTargets: smallTargets(),
       }),
       digest: () =>
-        reachableElements(document.body).map((element) => {
+        bodyElements().map((element) => {
           const box = element.getBoundingClientRect();
           return [
             describe(element),

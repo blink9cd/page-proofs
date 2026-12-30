@@ -192,9 +192,14 @@ def _write_atomic_text(target: Path, text: str) -> None:
         dir=target.parent, prefix=f".{target.name}.", suffix=".tmp"
     )
     try:
-        with os.fdopen(
-            handle, "w", encoding="utf-8", errors="backslashreplace", newline="\n"
-        ) as stream:
+        try:
+            stream = os.fdopen(
+                handle, "w", encoding="utf-8", errors="backslashreplace", newline="\n"
+            )
+        except BaseException:
+            os.close(handle)
+            raise
+        with stream:
             stream.write(text)
         os.replace(temp, target)
     finally:
@@ -242,13 +247,11 @@ def _header(results: Sequence[RenderingResult], facts: RunFacts) -> str:
     """The verdict and the facts a run is measured with."""
     dirty = " (the measured tree has uncommitted edits)" if facts.tree_dirty else ""
     source = (
-        f"`{facts.served}`, served at {facts.base_url}"
+        f"{code_span(facts.served)}, served at {facts.base_url}"
         if facts.served
         else f"{facts.base_url} (not served by this run, so which tree answered is not proven)"
     )
-    versions = "; ".join(
-        f"{engine} {version}" for engine, version in facts.engines.items()
-    )
+    versions = "; ".join(f"{e} {v}" for e, v in facts.engines.items())
     return "\n".join(
         [
             "# browser_pass report",

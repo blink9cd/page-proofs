@@ -388,9 +388,13 @@ def _write_whole(folder: Path, name: str, picture: bytes) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     handle, temp = tempfile.mkstemp(dir=folder, prefix=f".{name}.", suffix=_PART_SUFFIX)
     try:
-        with os.fdopen(handle, "wb") as stream:
+        try:
+            stream = os.fdopen(handle, "wb")
+        except BaseException:
+            os.close(handle)
+            raise
+        with stream:
             stream.write(picture)
         os.replace(temp, folder / name)
-    except OSError:
+    finally:
         Path(temp).unlink(missing_ok=True)
-        raise

@@ -29,6 +29,7 @@ _MIN_TESTS_BY_FILE: dict[str, int] = {
     "test_lighthouse_run_audits.py": 36,
     "test_lighthouse_run_cli.py": 41,
     "test_lighthouse_run_facts.py": 7,
+    "test_lighthouse_run_hardening.py": 6,
     "test_lighthouse_run_launcher.py": 12,
     "test_lighthouse_run_options.py": 2,
     "test_lighthouse_run_pages.py": 20,

@@ -30,7 +30,9 @@ from _launch_fakes import (
 import json
 import unittest
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
+from unittest import mock
 
 import pass_extension_launch
 from _extension_fixtures import GECKO_ID
@@ -198,6 +200,75 @@ class ProfileTests(LaunchCase):
         browser = self.persistent(BrowserType([]), self.chromium)
         browser.close()
         self.assertEqual(self.log, [])
+
+    def test_close_closes_all_contexts_removes_closed_profiles_and_reraises_first(
+        self,
+    ) -> None:
+        first, second = (
+            Context(self.log, workers=(self.worker_url(),)),
+            Context(self.log, workers=(self.worker_url(),)),
+        )
+        browser_type = BrowserType([first, second])
+        browser = self.persistent(browser_type, self.chromium)
+        browser.new_context(**CONTEXT_OPTIONS)
+        browser.new_context(**CONTEXT_OPTIONS)
+        profile_one = browser_type.launches[0]["user_data_dir"]
+        profile_two = browser_type.launches[1]["user_data_dir"]
+        boom = RuntimeError("first close failed")
+        with mock.patch.object(first, "close", side_effect=boom):
+            with self.assertRaises(RuntimeError) as raised:
+                browser.close()
+        self.assertIs(raised.exception, boom)
+        self.assertTrue(profile_one.exists())
+        self.assertFalse(profile_two.exists())
+
+    def test_close_reraises_profile_removal_error_when_contexts_close_cleanly(
+        self,
+    ) -> None:
+        context = Context(self.log, workers=(self.worker_url(),))
+        browser = self.persistent(BrowserType([context]), self.chromium)
+        browser.new_context(**CONTEXT_OPTIONS)
+        with (
+            mock.patch.object(
+                pass_extension_launch.shutil, "rmtree", side_effect=OSError("locked")
+            ),
+            self.assertRaisesRegex(OSError, "locked"),
+        ):
+            browser.close()
+
+    def test_close_keeps_first_context_error_when_cleanup_also_fails(self) -> None:
+        first, second = (
+            Context(self.log, workers=(self.worker_url(),)),
+            Context(self.log, workers=(self.worker_url(),)),
+        )
+        browser = self.persistent(BrowserType([first, second]), self.chromium)
+        browser.new_context(**CONTEXT_OPTIONS)
+        browser.new_context(**CONTEXT_OPTIONS)
+        boom_one = RuntimeError("first")
+        boom_two = RuntimeError("second")
+        with (
+            mock.patch.object(first, "close", side_effect=boom_one),
+            mock.patch.object(second, "close", side_effect=boom_two),
+            mock.patch.object(
+                browser, "_remove_closed", side_effect=OSError("cleanup")
+            ),
+            self.assertRaises(RuntimeError) as raised,
+        ):
+            browser.close()
+        self.assertIs(raised.exception, boom_one)
+
+    def test_with_extension_refuses_comma_in_unpacked_folder(self) -> None:
+        bad = replace(self.chromium, path=self.root / "bad,comma")
+        with self.assertRaisesRegex(ValueError, "comma"):
+            self.persistent(BrowserType([]), bad)
+        import pass_extension
+
+        comma_dir = self.root / "unpacked,comma"
+        comma_dir.mkdir()
+        (comma_dir / "manifest.json").write_text("{}", encoding="utf-8", newline="\n")
+        refusal = pass_extension.read_unpacked(comma_dir)
+        assert isinstance(refusal, str), refusal
+        self.assertIn("comma", refusal)
 
     def test_the_bound_covers_two_contexts_and_their_launches(self) -> None:
         chromium = self.persistent(BrowserType([]), self.chromium)

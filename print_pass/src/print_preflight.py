@@ -27,7 +27,7 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Callable, Mapping
-from contextlib import AbstractContextManager
+from contextlib import AbstractContextManager, suppress
 from pathlib import Path
 from typing import Final
 
@@ -50,6 +50,13 @@ def default_out_dir() -> Path:
 def remove_auto_out(out: Path) -> None:
     """Remove an auto-created temp parent directory when preflight refuses it."""
     shutil.rmtree(out.parent, ignore_errors=True)
+
+
+def remove_empty_auto_out(out: Path) -> None:
+    """Remove an auto-created temp parent when the run wrote nothing to `out`."""
+    if not os.path.lexists(out):
+        with suppress(OSError):
+            out.parent.rmdir()
 
 
 def make_verified_auto_out() -> tuple[Path | None, str | None]:

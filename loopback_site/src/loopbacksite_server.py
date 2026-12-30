@@ -73,7 +73,11 @@ def _is_contained(
 def _has_blocked_dotfile(request_target: str) -> bool:
     """Whether `request_target` names any dot-prefixed segment outside `/.well-known/`."""
     decoded = unquote(urlsplit(request_target).path)
-    segments = [seg for seg in decoded.split("/") if seg not in ("", ".", "..")]
+    segments = [
+        seg
+        for seg in decoded.replace("\\", "/").split("/")
+        if seg not in ("", ".", "..")
+    ]
     for idx, segment in enumerate(segments):
         if segment.startswith(".") and not (idx == 0 and segment == _WELL_KNOWN):
             return True
@@ -215,7 +219,12 @@ class _LoopbackOnlyHandler(SimpleHTTPRequestHandler):
         if not self._check_host():
             return None
         target = self._raw_target()
-        if not target.startswith("/") or target.startswith("//") or "\\" in target:
+        if (
+            not target.startswith("/")
+            or target.startswith("//")
+            or "\\" in target
+            or "%5c" in target.lower()
+        ):
             self.send_error(HTTPStatus.BAD_REQUEST, "invalid request target")
             return None
         if _has_blocked_dotfile(self.path):

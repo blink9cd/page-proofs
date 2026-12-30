@@ -484,11 +484,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print_plan.warn(refusal or "cannot create temp output directory")
                 return EXIT_CANNOT_MEASURE
             plan = _with_out(plan, out)
-            print(f"print_pass: output: {plan.out}", flush=True)
-        return _run(plan, runs)
+            print_plan.say(f"output: {plan.out}")
+        code = _run(plan, runs)
     except Exception:
         print_plan.warn(f"the run could not finish:\n{traceback.format_exc()}")
-        return EXIT_CANNOT_MEASURE
+        code = EXIT_CANNOT_MEASURE
+    if auto_out and code == EXIT_CANNOT_MEASURE and plan.out != Path():
+        print_preflight.remove_empty_auto_out(plan.out)
+    return code
 
 
 if __name__ == "__main__":  # pragma: no cover - CLI entry point

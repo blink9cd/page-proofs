@@ -12,9 +12,10 @@ facts.
 
 ## Who calls it
 
-| Caller                              | Its scope                                       | Its report's fields   |
-| ----------------------------------- | ----------------------------------------------- | --------------------- |
-| [`lighthouse_run`](../README.md)    | the `--serve` folder, else the project's `src/` | `commit`, `src_dirty` |
+| Caller                                                  | Its scope                                                     | Its report's fields    |
+| ------------------------------------------------------- | ------------------------------------------------------------- | ---------------------- |
+| [`lighthouse_run`](../lighthouse_run/lighthouse_run.md) | the `--serve` or `--expect` folder, else the project's `src/` | `commit`, `src_dirty`  |
+| [`browser_pass`](../browser_pass/browser_pass.md)       | the `--serve` folder, else the targets file's folder          | `commit`, `tree_dirty` |
 
 The SCOPE is the caller's to name: the folder whose uncommitted edits count. HEAD is read
 from whichever repository holds it. Each measuring caller maps the result's `sha` and
@@ -22,7 +23,7 @@ from whichever repository holds it. Each measuring caller maps the result's `sha
 neither. Those names predate this module and stay as they are, because
 recorded baselines and earlier reports are read by them.
 
-The caller reads it before anything is served. The tree measured is the tree at the
+Both callers read it **before** anything is served. The tree measured is the tree at the
 start, so a commit made during a long run is not recorded as the one measured. A git that
 fails or hangs then costs only its own bound, never the finished measurement.
 

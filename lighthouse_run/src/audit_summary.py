@@ -251,14 +251,18 @@ def _number_cell(value: float | None, form: str = "{:.0f}") -> str:
     return _NOT_AVAILABLE if value is None else form.format(value)
 
 
+def _escape_cell(text: str) -> str:
+    """Keep a Markdown table cell on one line without splitting columns."""
+    return text.replace("\r", " ").replace("\n", " ").replace("|", "\\|")
+
+
 def _element_cell(selectors: Tally) -> str:
     """The majority LCP element by its selector's last compound, such as `img.photo`."""
     majority = _majority(selectors)
     if majority.value == _NULL:
         return _marked(_NOT_AVAILABLE, majority)
     last = _COMBINATOR.split(majority.value.strip())[-1]
-    # A selector comes from the report; a pipe in it would split the Markdown row.
-    return _marked(last.replace("|", "\\|"), majority)
+    return _marked(_escape_cell(last), majority)
 
 
 def _discovery_cell(discovery: Mapping[str, Tally]) -> str:
@@ -297,5 +301,8 @@ def format_table(rows: Sequence[tuple[str, str, AuditMedians | None]]) -> list[s
     """The audit medians as a Markdown table, one row per (page, preset, medians)."""
     header = ["page", "preset", *_HEADINGS]
     lines = [header, ["---"] * len(header)]
-    lines += [[page, preset, *_cells(medians)] for page, preset, medians in rows]
+    lines += [
+        [_escape_cell(page), _escape_cell(preset), *_cells(medians)]
+        for page, preset, medians in rows
+    ]
     return ["| " + " | ".join(line) + " |" for line in lines]
